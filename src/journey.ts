@@ -141,9 +141,6 @@ export function arrival(stage: Stage, c: Campaign): Setting {
         } else if (t < callAt + 5.68) {
           speaker = 'Dain';
           line = 'She’s a first-year, Riorson.';
-        } else if (t < callAt + 9.23) {
-          speaker = 'Violet';
-          line = 'Dain. You’re standing on my side of the mat.';
         }
       } else if (!called) {
         speaker = 'Dain';
@@ -151,9 +148,6 @@ export function arrival(stage: Stage, c: Campaign): Setting {
       } else if (t < callAt + 2.92) {
         speaker = 'Instructor';
         line = 'Violet Sorrengail! Mat eleven!';
-      } else if (t < callAt + 6.37) {
-        speaker = 'Imogen';
-        line = 'Your mother’s name won’t help you here.';
       }
       const x = me.pos.x;
       const steer = x > 1 ? a.left : x < -1 ? a.right : a.forward;
@@ -162,7 +156,7 @@ export function arrival(stage: Stage, c: Campaign): Setting {
         : `${keycap(a.move)} Move · ${keycap(a.guard)} Guard`;
       return {
         task: called ? 'Face ' + cadets[next.id].name : final ? 'Wait for your pairing' : 'Watch the exchange',
-        note: final ? 'Third Wing · Ellis Vale' : 'No weapons · No killing',
+        note: final ? (called ? 'Break his balance or escape' : 'Third Wing · Ellis Vale') : 'No weapons · No killing',
         line,
         speaker,
         tip
@@ -256,7 +250,7 @@ export function scout(stage: Stage, c: Campaign): Setting {
         if (c.week > 1) a.guard = d.time < hand;
         d.tick(a, brain.decide(d));
         for (const e of d.events) foley(stage, d, e, 0.82);
-        if (d.result || view.time > 5.64 || ((p.clinch || p.strike) && view.time > 2.7)) return 'notes';
+        if (d.result || view.time > 5.64 || ((p.clinch || p.strike) && view.time > 4.02)) return 'notes';
       },
       hud(device) {
         const options = device === 'touch' ? '' : ` · ${keycap(labels[device].retry)} Replay`;

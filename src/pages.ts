@@ -186,11 +186,21 @@ export function matchPage(c: Campaign) {
 
 export function debrief(c: Campaign) {
   const result = c.history[4];
-  const response = c.attention
-    ? 'A pattern of sick cadets is its own confession. You can keep yours if I can keep mine.'
-    : result.stats.throws
-      ? 'You watched my hand after the throw. You saw me watch yours. We’ll each keep what we know.'
-      : 'You made a plan for every name on that list. Now you know what to do when the name changes.';
+  const sick = c.history.filter(
+    a => a.night.spent.includes('risk') && ['absent', 'tired'].includes(a.night.effect)
+  ).length;
+  const response =
+    sick > 1
+      ? 'I can count sick cadets, Sorrengail. You kept quiet about what you saw under the trees. I can do the same.'
+      : sick === 1
+        ? 'You watched for signs of illness before the bell. I noticed. You kept my secret under the trees. I’ll keep yours.'
+        : c.attention
+          ? 'You looked surprised when your opponent turned up ready to fight. I’ve seen that look before.'
+          : result.stats.throws
+            ? 'You watched my hand after the throw. You saw me watch yours. We’ll each keep what we know.'
+            : result.night.list === 'found'
+              ? 'You’d planned for Vale. When I stepped in you had to start watching me. Keep doing that.'
+              : 'You had no warning. You watched where I put my weight and found a way through. Remember that.';
   const lesson =
     result.cause === 'escape'
       ? 'I can still feel his thumb at my wrist. The second I turned, his hold was gone.'

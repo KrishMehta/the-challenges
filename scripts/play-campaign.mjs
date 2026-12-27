@@ -56,37 +56,47 @@ const result = async name => {
 const release = async (...buttons) => {
   for (const button of buttons) await k.up(button);
 };
+async function ridePin() {
+  // Follow the visible shoulder hint with a human delay. A different throw
+  // or a tired opponent can move the turn by several hundred milliseconds.
+  const deadline = Date.now() + 6350;
+  let side = 'd',
+    landed = false;
+  while (Date.now() < deadline) {
+    const hint = await page.locator('#htip').textContent();
+    const lift = hint.match(/Follow the lift\s*([AD])/i);
+    if (lift) {
+      landed = true;
+      const next = lift[1].toLowerCase();
+      if (next !== side) {
+        await wait(175);
+        await k.up(side);
+        await k.down(next);
+        side = next;
+      }
+    } else if (landed || /turn out|Find your feet|Brace/i.test(hint)) break;
+    if (await page.locator('[data-screen=result]').count()) break;
+    await wait(65);
+  }
+  await release('e', 'd', 'a');
+}
 async function dodge(tick, at = 1580) {
   await tick(at);
   await k.down('d');
   await k.press('Space');
   await tick(at + 372);
   await k.down('e');
-  await tick(at + 3150);
-  if ((await read()).includes('Follow the lift A')) {
-    await k.up('d');
-    await k.down('a');
-  }
-  await tick(at + 4090);
-  await release('a');
-  await release('e', 'd');
+  await ridePin();
 }
-async function parry(tick, at) {
+async function parry(tick, at, delay = 195) {
   await tick(at);
   await k.down('Shift');
-  await tick(at + 195);
+  await tick(at + delay);
   await k.down('e');
   await k.down('d');
   await tick(at + 1010);
   await k.up('Shift');
-  await tick(at + 3070);
-  if ((await read()).includes('Follow the lift A')) {
-    await k.up('d');
-    await k.down('a');
-  }
-  await tick(at + 3960);
-  await release('a');
-  await release('e', 'd');
+  await ridePin();
 }
 async function readList(i) {
   await press('sneak');
@@ -222,7 +232,7 @@ async function run() {
         await k.down('Shift');
         await tick(2120);
         await release('Shift');
-        await parry(tick, night.effect === 'tired' ? 2620 : 2540);
+        await parry(tick, night.effect === 'tired' ? 2800 : 2560, 325);
       }
       const summary = await result('verdict-' + i);
       if (i === 1 && !summary.includes('Violet wins')) {

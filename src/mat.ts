@@ -1,9 +1,10 @@
 import { type Cue } from './audio';
-import { chapters, causeText, matchRules, pairing, rivals, scheduled } from './game/campaign';
+import { chapters, causeText, matchRules, pairing, scheduled } from './game/campaign';
 import { Duel, type Event, type Rules } from './game/duel';
-import { cadets, first, type Input } from './game/fighters';
+import { cadets, first, heavy, imogen, type Input } from './game/fighters';
 import { clamp, step } from './game/frame';
 import { Opponent, pinSide } from './game/opponent';
+import { Observation } from './game/scouting';
 import { look, place } from './game/venue';
 import type { Readout } from './hud';
 import { labels, type Device } from './input';
@@ -106,7 +107,7 @@ export class Bout {
   private firstStep = true;
   readonly lesson?: Drill;
   earned = false;
-  private readonly studied: string;
+  readonly study?: Observation;
   private readonly title: string;
 
   constructor(
@@ -147,7 +148,7 @@ export class Bout {
       : match
         ? chapters[c!.week]
         : 'Free sparring');
-    this.studied = match && c!.night.studied && scheduled[c!.week] === pairing(c!) ? rivals[c!.week - 1].cue : '';
+    if (match && c!.night.studied && scheduled[c!.week] === pairing(c!)) this.study = new Observation();
     this.setting = {
       frame: view,
       track: d.final ? 'quiet' : night ? 'night' : 'fight',
@@ -244,6 +245,9 @@ export class Bout {
     if (this.firstStep) {
       this.firstStep = false;
       if (!this.lesson) this.stage.audio.play('bell', -0.45, 0.62);
+      if (d.final) this.say('Dain. I can answer for myself.', 'Violet', 1.95);
+      else if (this.card.mode === 'match' && d.rival.id === imogen)
+        this.say('My family stood in front of your mother. Now you get to stand in front of me.', 'Imogen', 4.45);
     }
     if (d.result || this.earned) {
       this.linger += step;
@@ -252,6 +256,7 @@ export class Bout {
     }
     const cpu = this.brain.decide(d);
     d.tick(p, cpu);
+    this.study?.update(d);
     if (d.grip?.bridged) this.bridge = true;
     if (d.final && this.brain.reads > this.readCount) {
       this.readCount = this.brain.reads;
@@ -328,9 +333,10 @@ export class Bout {
     }
     if (d.final)
       return touch ? 'Break free or catch him off balance' : `Escape a hold or turn his weight · Feint ${k('fake')}`;
-    if (d.time < 4.1 && this.studied)
+    const reminder = this.study?.reminder(d);
+    if (reminder)
       return (
-        this.studied + ' · ' + (r.id === 11 ? `Sidestep ${k('side')} + ${k('evade')}` : `Time your guard ${k('guard')}`)
+        reminder + ' · ' + (r.id === heavy ? `Sidestep ${k('side')} + ${k('evade')}` : `Time your guard ${k('guard')}`)
       );
     if (touch) {
       if (me.drawn >= 0) return `${k('strike')} to cut · ${k('toss')} at range`;
@@ -414,13 +420,21 @@ export class Bout {
         : d.result!.cause === 'yield'
           ? 'You yielded'
           : first(win ? d.you.id : d.rival.id) + ' wins';
-    const score = `<p class="fine">${d.time.toFixed(1)} s · ${s.parries} parries · ${s.counters} counters · ${s.escapes} escapes</p>`;
+    const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many);
+    const score = `<p class="fine">${d.time.toFixed(1)} s · ${count(s.parries, 'parry', 'parries')} · ${count(s.counters, 'counter')} · ${count(s.escapes, 'escape')}</p>`;
     const match = this.card.mode === 'match';
     const next = match && (!d.final || win) ? button('next', 'Continue', win || !d.rules.armed) : '';
     return panel(
       cadets[d.rival.id].name + ' · ' + causeText(d.result!.cause),
       title,
-      report(feedback(d)) +
+      report(
+        this.study?.applied && win && d.result?.cause === 'submission'
+          ? this.study.applied + ' You held the pin.'
+          : feedback(d)
+      ) +
+        (this.study?.applied && (!win || d.result?.cause !== 'submission')
+          ? '<p class="fine">' + this.study.applied + '</p>'
+          : '') +
         score +
         actions(
           next +
