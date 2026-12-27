@@ -34,9 +34,6 @@ function inspect(name, cut) {
       new Set(doc.meshes.map(mesh => mesh.name)),
       new Set([
         'Uniform',
-        'StowedGrip',
-        'HeldBlade',
-        ...(cut === 'm' ? ['Carving'] : []),
         ...presets.flatMap(({ body }, i) => (body === cut ? ['Kit' + i] : []))
       ]),
       name + ' equipment'

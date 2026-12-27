@@ -1,0 +1,671 @@
+import type { Vector3 } from 'three';
+
+import { attacks, fighter, neutral, pose, type Fighter, type Input, type Move, xaden } from './fighters';
+import { clamp, delta, ease, front, heading, mix, right, sides, step, sweep, turn, v, type Side } from './frame';
+import { lock, onMat, phase, reverse, type Grip } from './grapple';
+import { fadeFrom, standing, stepFeet } from './motion';
+import { bladeLength, heldBlade } from './weapons';
+
+const { abs, max, min, sin, PI } = Math;
+export type Difficulty = 0 | 1 | 2;
+export type Rules = {
+  player: number;
+  opponent: number;
+  armed: boolean;
+  lesson: boolean;
+  difficulty: Difficulty;
+  tired: boolean;
+  drill: boolean;
+  strain: number;
+  seed: number;
+};
+export const standard: Rules = {
+  player: 0,
+  opponent: 11,
+  armed: false,
+  lesson: false,
+  difficulty: 1,
+  tired: false,
+  drill: false,
+  strain: 0,
+  seed: 1
+};
+export type Cause = 'submission' | 'knockout' | 'stoppage' | 'yield' | 'escape' | 'balance';
+export type Result = { win: boolean; cause: Cause };
+export type Beat =
+  | 'scrape'
+  | 'step'
+  | 'breath'
+  | 'swing'
+  | 'punch'
+  | 'block'
+  | 'parry'
+  | 'clinch'
+  | 'fall'
+  | 'escape'
+  | 'tap'
+  | 'cheer'
+  | 'draw'
+  | 'throw'
+  | 'disarm'
+  | 'bell'
+  | 'miss'
+  | 'slip'
+  | 'guard'
+  | 'overreach'
+  | 'reversal'
+  | 'catch'
+  | 'release'
+  | 'warn'
+  | 'feint'
+  | 'hurt'
+  | 'learned';
+export type Event = { kind: Beat; by: Fighter; value: number };
+export type Flying = {
+  by: Fighter;
+  slot: number;
+  p: Vector3;
+  velocity: Vector3;
+  axis: Vector3;
+  age: number;
+  live: boolean;
+  landed: boolean;
+};
+
+export class Duel {
+  readonly rules: Rules;
+  readonly you: Fighter;
+  readonly rival: Fighter;
+  readonly events: Event[] = [];
+  readonly loose: Flying[] = [];
+  grip: Grip | null = null;
+  result: Result | null = null;
+  time = 0;
+  tapTime = 0;
+  reaction = 0;
+  pauseHit = 0;
+  attempts = 0;
+  previous = '';
+  repeats = 0;
+  constructor(options: Partial<Rules> = {}) {
+    const r = (this.rules = { ...standard, ...options });
+    this.you = fighter(r.player, 1.124, 0, r.armed ? 3 : 0);
+    this.rival = fighter(r.opponent, -1.124, Math.PI, r.armed && !r.lesson ? 2 : 0);
+    this.you.fatigue = r.strain;
+    this.rival.fatigue = r.tired ? 0.51 : 0;
+    for (const f of [this.you, this.rival]) {
+      stepFeet(f, 0, true);
+      pose(f, standing(f));
+    }
+  }
+
+  other(f: Fighter) {
+    return f === this.you ? this.rival : this.you;
+  }
+  get distance() {
+    return this.you.pos.distanceTo(this.rival.pos);
+  }
+  get final() {
+    return this.rules.lesson && this.rival.id === xaden;
+  }
+  emit(kind: Beat, by: Fighter, value = 1) {
+    this.events.push({ kind, by, value });
+  }
+  finish(winner: Fighter, cause: Cause) {
+    if (this.result) return;
+    this.result = { win: winner === this.you, cause };
+    this.emit(cause === 'submission' || cause === 'yield' ? 'tap' : 'bell', this.other(winner));
+  }
+
+  private begin(f: Fighter, move: Move) {
+    const rival = this.other(f);
+    const reach = f.parry > 0 || f.slip > 0 || rival.open > 0;
+    const cpu = f === this.rival;
+    const slow = (cpu ? [1.28, 1, 0.9][this.rules.difficulty] : 1) * (1 + 0.21 * f.fatigue);
+    f.move = move;
+    f.age = 0;
+    f.hit = false;
+    f.locked = false;
+    f.sinceAction = 0;
+    f.aim = heading(f.pos, rival.pos);
+    f.focus = clamp((rival.scale / f.scale - 1) * 1.27, -0.217, 0.235);
+    f.side = move === 'jab' ? -1 : 1;
+    f.wind =
+      {
+        ready: 0,
+        jab: 0.172,
+        cross: 0.241,
+        hook: 0.383,
+        feint: 0.146,
+        rush: 0.628,
+        evade: 0,
+        reach: reach ? 0.097 : 0.248,
+        check: 0.258,
+        draw: 0.184,
+        throw: 0.334,
+        stagger: 0
+      }[move] * slow;
+    f.active = move === 'rush' ? 0.339 : move === 'hook' ? 0.23 : move === 'reach' ? 0.185 : 0.167;
+    f.duration =
+      f.wind +
+      f.active +
+      (move === 'rush' ? 0.567 : move === 'hook' ? 0.399 : move === 'reach' ? 0.324 : 0.224) +
+      f.fatigue * 0.133;
+    if (move === 'evade') f.duration = 0.407;
+    if (move === 'draw') f.duration = 0.417;
+    if (move === 'feint') f.duration = 0.356;
+    if (move === 'stagger') f.duration = 0.501;
+    if (move === 'rush' || move === 'hook') this.emit('scrape', f);
+    if (move === 'reach' || move === 'throw') this.emit('breath', f);
+    if (move === 'evade') this.emit('step', f);
+    if (move === 'feint') {
+      this.emit('feint', f);
+      f.stats.feints++;
+    }
+    if (attacks.has(move)) {
+      if (move !== 'reach') f.stats.strikes++;
+      f.lastHand = f.side;
+      if (move === 'rush' || move === 'hook') f.stats.heavy++;
+      if (!cpu) {
+        const signature = move === 'cross' || move === 'jab' ? 'straight' : move;
+        this.repeats = signature === this.previous ? this.repeats + 1 : 1;
+        this.previous = signature;
+      }
+    }
+    const cost =
+      move === 'rush' ? 0.195 : move === 'hook' ? 0.145 : move === 'feint' ? 0.042 : move === 'draw' ? 0.024 : 0.089;
+    f.fatigue = clamp(f.fatigue + cost);
+    f.guard = 0;
+    f.reachBuffer = 0;
+  }
+
+  private prepare(f: Fighter, input: Input) {
+    const dt = step;
+    for (const key of ['parry', 'slip', 'open', 'cooldown', 'reachBuffer', 'blendTime', 'impact'] as const)
+      f[key] = max(0, f[key] - dt);
+    f.time += dt;
+    f.age += dt;
+    f.sinceAction += dt;
+    if (f.move !== 'ready' && f.age >= f.duration) {
+      fadeFrom(f, 0.098);
+      f.move = 'ready';
+      f.age = 0;
+      f.locked = false;
+      f.hit = false;
+    }
+    if (input.clinch) f.reachBuffer = 0.227;
+    const rival = this.other(f);
+    const counter = rival.open > 0 || f.slip > 0 || f.parry > 0;
+    const free = f.move === 'ready';
+    const cancel = (f.move === 'evade' && f.age > 0.244) || (f.move === 'feint' && f.age > 0.227);
+    const chain = attacks.has(f.move) && f.hit && f.age > f.wind + f.active * 0.98;
+    if (free || cancel || chain) {
+      if (f.reachBuffer > 0 && (free || counter || chain)) {
+        if (!free) fadeFrom(f, 0.082);
+        this.begin(f, 'reach');
+      } else if (input.evade && free && f.cooldown <= 0) {
+        f.dodge = input.x < -0.12 ? -1 : 1;
+        const lateral = abs(input.x) > 0.12 || abs(input.y) < 0.12;
+        f.dir.copy(lateral ? right(f.yaw).multiplyScalar(f.dodge) : front(f.yaw).multiplyScalar(input.y > 0 ? 1 : -1));
+        this.begin(f, 'evade');
+        f.cooldown = 0.522 + f.fatigue * 0.357;
+      } else if ((input.power || input.strike) && (free || cancel || chain)) {
+        if (!free) fadeFrom(f, 0.081);
+        this.begin(
+          f,
+          input.power ? (this.distance > 1.46 ? 'rush' : 'hook') : f.drawn < 0 && f.lastHand > 0 ? 'jab' : 'cross'
+        );
+      } else if (input.fake && free) this.begin(f, 'feint');
+      else if (input.draw && free && f.blades.length && f.drawn < 0) this.begin(f, 'draw');
+      else if (input.toss && free && f.drawn >= 0) this.begin(f, 'throw');
+    }
+    const m = f.move;
+    const guard = input.guard && m === 'ready';
+    if (guard) {
+      if (f.guardAge === 0 && f.offGuard > 0.19) this.emit('guard', f);
+      f.guardAge += dt;
+      f.offGuard = 0;
+    } else {
+      f.guardAge = 0;
+      f.offGuard += dt;
+    }
+    f.guard = clamp(f.guard + dt * (guard ? 8.67 : -7.9));
+    if (m === 'ready') {
+      const floor = f === this.rival && this.rules.tired ? 0.39 : 0;
+      f.fatigue = max(floor, f.fatigue - dt * (guard ? 0.045 : 0.137));
+      if (!f.open) f.balance = min(1, f.balance + dt * (guard ? 0.281 : 0.446) * (1 - 0.54 * f.fatigue));
+    }
+    if (m === 'draw' && f.age >= 0.18 && f.drawn < 0 && f.blades.length) {
+      f.drawn = f.blades[0];
+      f.stats.draws++;
+      this.emit('draw', f);
+    }
+    if (attacks.has(m) && f.age >= f.wind && f.age - step < f.wind) this.emit('swing', f);
+  }
+
+  private advance(f: Fighter, input: Input) {
+    const m = f.move,
+      rival = this.other(f),
+      target = heading(f.pos, rival.pos);
+    const busy = attacks.has(m);
+    const early = f.age < f.wind * (m === 'rush' ? 0.68 : 0.565);
+    const travel = f.age - f.wind;
+    if (m === 'ready' || m === 'feint' || m === 'draw' || (m === 'evade' && f.age > 0.175) || (busy && early))
+      f.aim = target;
+    if (m === 'reach' && f.age < 0.135) f.aim = target;
+    const rotation = (m === 'stagger' ? 1.53 : m === 'reach' ? 16.5 : m === 'rush' ? 5.99 : 8.92) * step;
+    if (m !== 'stagger') f.yaw += clamp(delta(f.aim - f.yaw), -rotation, rotation);
+    const desired = v();
+    let rate = 19;
+    if (m === 'ready' || m === 'feint' || m === 'draw') {
+      const speed = (1 - 0.51 * f.guard) * (1 - 0.36 * f.fatigue) * (m === 'ready' ? 1 : 0.53);
+      desired
+        .addScaledVector(right(f.yaw), input.x * 1.894)
+        .addScaledVector(front(f.yaw), input.y * (input.y > 0 ? 2.256 : 1.68));
+      desired.clampLength(0, 2.256).multiplyScalar(speed);
+      if (this.distance < 0.69 && input.y > 0) desired.addScaledVector(front(f.yaw), -input.y * 2.23 * speed);
+    } else if (m === 'evade') {
+      const phase = clamp(f.age / 0.302);
+      const speed = 4.87 * (1 - 0.21 * f.fatigue);
+      desired.copy(f.dir).multiplyScalar(sin(phase * PI) * speed);
+      rate = 37;
+    } else if (busy && !f.hit && m !== 'throw') {
+      const charge = m === 'rush';
+      const grab = m === 'reach';
+      const start = charge ? -0.059 : grab ? -0.078 : -0.062;
+      const span = charge ? 0.506 : grab ? 0.319 : 0.26;
+      const lunge = charge ? 1.836 : grab ? 0.412 : m === 'hook' ? 0.32 : 0.249;
+      if (!f.locked && travel >= start) {
+        f.locked = true;
+        f.dir.copy(front(f.aim));
+      }
+      const advance = (sin(PI * clamp((travel - start) / span)) * lunge * PI) / (2 * span);
+      desired.copy(front(f.aim)).multiplyScalar(advance * (1 - 0.12 * f.fatigue));
+      rate = 31;
+    } else if (m === 'stagger') {
+      rate = 7.9;
+    }
+    f.vel.lerp(desired, 1 - Math.exp(-rate * step));
+    f.pos.addScaledVector(f.vel, step).clampLength(0, 3.45);
+  }
+
+  private lose(f: Fighter, reason: 'strip' | 'throw' | 'catch', by: Fighter) {
+    const slot = f.drawn >= 0 ? f.drawn : f.blades[0];
+    if (slot == null) return;
+    const held = f.drawn >= 0;
+    const hilt = held ? heldBlade(f).base.clone() : f.form.hip.clone().addScaledVector(right(f.yaw), 0.18);
+    f.drawn = -1;
+    f.blades.splice(f.blades.indexOf(slot), 1);
+    const aim = this.other(f).points.sternum.clone().sub(hilt);
+    const thrown = reason === 'throw';
+    const velocity = thrown
+      ? aim.normalize().multiplyScalar(11.6)
+      : right(f.yaw).multiplyScalar(f === this.you ? -2.8 : 2.8);
+    velocity.y += thrown ? this.distance * 0.412 : 1.35;
+    this.loose.push({
+      by: f,
+      slot,
+      p: hilt,
+      velocity,
+      axis: velocity.clone().normalize(),
+      age: 0,
+      live: thrown,
+      landed: false
+    });
+    if (thrown) {
+      f.stats.throws++;
+      this.emit('throw', f);
+    } else {
+      f.stats.lost++;
+      this.emit('disarm', by, slot);
+    }
+  }
+
+  private hurt(f: Fighter, by: Fighter, power: number, head: boolean) {
+    const off = f.balance < 0.415 || f.open > 0.16 || f.fatigue > 0.82;
+    f.balance = max(0, f.balance - power * 0.583);
+    f.fatigue = clamp(f.fatigue + 0.071 * power);
+    f.stats.damage++;
+    f.open = max(0.31, power * 0.568);
+    f.staggerSide = by.side;
+    f.vel.copy(front(by.yaw)).multiplyScalar(power * 2.16);
+    fadeFrom(f, 0.06);
+    this.begin(f, 'stagger');
+    f.duration = 0.31 + 0.27 * power;
+    f.impact = power * 0.21;
+    this.reaction = 0.641;
+    this.emit('punch', by, power);
+    this.emit('hurt', f, power);
+    if (this.final && f === this.rival && off && power > 0.72) {
+      this.finish(by, 'balance');
+    } else if (!this.final && head && off && power > 0.782) {
+      this.grip = lock(by, f, 0.8, false);
+      phase(this.grip, 'down');
+    }
+  }
+
+  private grab(f: Fighter, target: Fighter) {
+    const counter = target.open > 0 || f.parry > 0 || f.slip > 0;
+    const defense = target.guard > 0.58;
+    const advantage =
+      (f.balance - target.balance) * 0.47 + (target.fatigue - f.fatigue) * 0.273 + (f.scale - target.scale) * 0.78;
+    const trained = this.rules.drill ? (f === this.you ? 0.148 : -0.12) : 0;
+    const edge = clamp((counter ? 0.568 : defense ? 0.129 : -0.175) + advantage + trained, -0.715, 0.84);
+    this.grip = lock(f, target, edge, counter);
+    if (counter) f.stats.counters++;
+    this.emit('clinch', f, edge);
+    for (const p of [f, target]) {
+      p.open = 0;
+      p.slip = 0;
+      p.parry = 0;
+    }
+    if (target.drawn >= 0 && (counter || (f === this.rival && this.final))) {
+      this.lose(target, 'strip', f);
+      this.grip.stripped = true;
+    }
+    if (f.drawn >= 0) this.lose(f, 'strip', target);
+  }
+
+  private contact(f: Fighter) {
+    const m = f.move;
+    if (!attacks.has(m) || f.hit) return;
+    const g = this.other(f);
+    const t = f.age - f.wind;
+    if (m === 'throw') {
+      if (t > 0.062) {
+        f.hit = true;
+        this.lose(f, 'throw', f);
+      }
+      return;
+    }
+    if (t > f.active + 0.038) {
+      f.hit = true;
+      const recovery = m === 'rush' ? 0.742 : m === 'hook' ? 0.512 : m === 'reach' ? 0.449 : 0.267;
+      f.open = max(f.open, recovery * (1 + 0.25 * f.fatigue));
+      f.balance = max(0.07, f.balance - (m === 'rush' ? 0.462 : 0.195));
+      f.stats.misses++;
+      this.emit('miss', f);
+      if (g.move === 'evade' || (g.cooldown > 0 && g.sinceAction < 0.694)) {
+        g.slip = f.open + 0.176;
+        g.stats.slips++;
+        this.emit('slip', g);
+      }
+      return;
+    }
+    if (t < -0.009) return;
+    const grabbing = m === 'reach';
+    const armed = f.drawn >= 0 && !grabbing;
+    const heavy = m === 'rush' || m === 'hook';
+    const h = turn(f.side);
+    const reach = grabbing ? [0, 1] : [h];
+    const targets = ['head', 'sternum', 'chest'] as const;
+    let zone = '';
+    const test = (a: Vector3, b: Vector3, radius: number) => {
+      if (grabbing || g.guard > 0.08 || g.drawn >= 0) {
+        for (const i of [0, 1]) {
+          if (sweep(a, b, g.previous.hands[i].fist, g.points.hands[i].fist, radius + 0.066 * g.scale) >= 0)
+            return i === 1 ? 'right' : 'left';
+        }
+      }
+      for (const key of targets) {
+        const size = key === 'head' ? 0.111 : 0.153;
+        if (sweep(a, b, g.previous[key], g.points[key], radius + size * g.scale) >= 0) return key;
+      }
+      for (const i of [0, 1]) {
+        if (sweep(a, b, g.previous.shoulders[i], g.points.shoulders[i], radius + 0.082 * g.scale) >= 0)
+          return 'shoulder';
+      }
+      return '';
+    };
+    for (const i of reach) {
+      const a = f.previous.hands[i].fist,
+        b = f.points.hands[i].fist;
+      if (armed) {
+        const { axis } = heldBlade(f);
+        for (let j = 8; j > 0 && !zone; j--) {
+          const r = (bladeLength * j) / 8;
+          zone = test(
+            a.clone().addScaledVector(this.axes.get(f) ?? axis, r),
+            b.clone().addScaledVector(axis, r),
+            0.022
+          );
+        }
+      }
+      if (!zone) zone = test(a, b, 0.065 * f.scale);
+      if (zone) break;
+    }
+    if (!zone) return;
+    f.hit = true;
+    const hand = zone === 'right' || zone === 'left';
+    const facing = abs(delta(heading(g.pos, f.pos) - g.yaw)) < 1.33;
+    const covered = g.guard > 0.387 && facing;
+    const parry = covered && g.guardAge > 0 && g.guardAge < 0.262 + (g === this.you && this.rules.drill ? 0.099 : 0);
+    if (grabbing) {
+      if (covered && parry && f.parry <= 0 && g.open <= 0) {
+        f.open = 0.49;
+        f.balance *= 0.65;
+        g.parry = 0.539;
+        g.stats.parries++;
+        this.emit('parry', g);
+      } else this.grab(f, g);
+      return;
+    }
+    if (covered || (hand && g.guard > 0.082)) {
+      g.stats.guarded++;
+      g.balance = max(0, g.balance - (parry ? 0.011 : heavy ? 0.364 : 0.144));
+      if (parry || (this.final && g === this.rival && this.repeats > 1)) {
+        g.parry = 0.61;
+        g.stats.parries++;
+        f.open = 0.632;
+        f.balance *= 0.58;
+        if (armed) this.lose(f, 'strip', g);
+        this.emit('parry', g);
+      } else {
+        this.emit('block', g);
+        g.vel.addScaledVector(front(f.yaw), 0.952);
+        g.fatigue = clamp(g.fatigue + 0.05);
+        if (g.balance < 0.09 && heavy) this.hurt(g, f, 0.723, false);
+      }
+      return;
+    }
+    if (zone === 'right' && g.drawn >= 0) {
+      this.lose(g, 'strip', f);
+      g.open = 0.51;
+      g.balance *= 0.67;
+      return;
+    }
+    f.stats.contacts++;
+    const power = (heavy ? 1.035 : m === 'jab' ? 0.419 : 0.608) * (0.757 + 0.243 * f.balance) * (1 - 0.341 * f.fatigue);
+    if (armed && !this.final && ((!hand && g.open > 0) || g.balance < 0.371)) {
+      this.emit('warn', f);
+      this.finish(f, 'stoppage');
+      return;
+    }
+    this.hurt(g, f, armed ? 0.771 : power, zone === 'head');
+  }
+  private axes = new Map<Fighter, Vector3>();
+
+  private projectiles() {
+    for (const a of this.loose) {
+      if (a.landed) continue;
+      const old = a.p.clone();
+      a.age += step;
+      a.p.addScaledVector(a.velocity, step);
+      a.velocity.y -= 9.81 * step;
+      if (a.live) {
+        const target = this.other(a.by);
+        const delta = a.axis.clone().multiplyScalar(bladeLength);
+        const impact = ['head', 'sternum', 'chest'].some(key => {
+          const k = key as 'head' | 'sternum' | 'chest';
+          return (
+            sweep(
+              old.clone().add(delta),
+              a.p.clone().add(delta),
+              target.previous[k],
+              target.points[k],
+              (k === 'head' ? 0.129 : 0.17) * target.scale
+            ) >= 0
+          );
+        });
+        if (impact) {
+          a.live = false;
+          if (target.guard > 0.387 || (this.final && target === this.rival)) {
+            this.emit('catch', target);
+            target.stats.guarded++;
+          } else if (!this.grip) {
+            this.hurt(target, a.by, 0.803, false);
+          }
+          a.velocity.copy(right(target.yaw)).multiplyScalar(2.33);
+          a.velocity.y = 0.8;
+        }
+      } else a.axis.set(Math.sin(a.age * 19), Math.cos(a.age * 19), 0.3).normalize();
+      if (a.p.y < 0.028 || a.p.length() > 4.08) {
+        a.landed = true;
+        a.live = false;
+        a.p.y = 0.023;
+        a.axis.y = 0;
+        a.axis.normalize();
+        this.emit('disarm', a.by, 0);
+      }
+    }
+  }
+
+  private struggle(p: Input, r: Input) {
+    const h = this.grip!;
+    const { top, under } = h;
+    const attacker = top === this.you ? p : r;
+    const defender = top === this.you ? r : p;
+    const coach = this.final && top === this.rival;
+    h.age += step;
+    for (const f of [top, under]) f.time += step;
+    const cpu = top === this.rival;
+    const level = this.rules.difficulty - 1;
+    const novice = (this.rules.drill ? 0.26 : 0) - level * 0.216;
+    const strain = clamp((under.fatigue - top.fatigue) * 0.238, -0.19, 0.19);
+    if (h.phase === 'tie') {
+      const effort = attacker.hold ? 1 : 0;
+      const base = abs(attacker.x) + max(0, -attacker.y) * 0.66;
+      h.tilt = mix(h.tilt, attacker.x, step * 8);
+      const out = abs(defender.x) * 0.69 + (defender.evade ? 0.19 : 0) + (defender.guard ? 0.23 : 0);
+      h.space += step * max(0, out - 0.31) * 1.24;
+      const intent = effort * (0.598 + base * 0.687 + strain) + max(0, h.edge) * 0.148;
+      const resistance = 0.498 + out * 0.398 + (cpu ? novice : -novice) * -0.46;
+      h.edge += step * (intent - resistance);
+      if (h.age > 0.208) {
+        if (coach && under.blades.length && !h.stripped) {
+          this.lose(under, 'strip', top);
+          h.stripped = true;
+        }
+        if (h.edge >= 0.82 || (h.age > 1.16 && h.edge > 0.19 && effort)) {
+          if (this.final && !cpu && h.counter) {
+            this.emit('learned', top);
+            this.finish(top, 'balance');
+            return;
+          }
+          phase(h, 'cast');
+        } else if (h.space > 0.417 || h.edge < -0.546 || h.age > 1.68) {
+          if (h.space > 0.417) {
+            under.stats.escapes++;
+            h.escaped = true;
+            this.emit('escape', under);
+            phase(h, 'rise');
+          } else {
+            reverse(h);
+            this.emit('reversal', h.top);
+          }
+        }
+      }
+    } else if (h.phase === 'cast' && h.age >= 0.662) {
+      top.stats.takedowns++;
+      this.reaction = 1;
+      this.emit('fall', top);
+      phase(h, 'pin');
+      h.weak = top.dodge;
+      h.tilt = 0;
+      h.space = 0;
+      if (this.final && top === this.you) this.finish(top, 'balance');
+    } else if (h.phase === 'down' && h.age >= 0.662) {
+      this.emit('fall', top);
+      this.finish(top, 'knockout');
+    } else if (h.phase === 'pin') {
+      const change = h.age > 1.69 && h.age < 3.37;
+      const direction = (change ? -1 : 1) * h.weak;
+      const lift = max(0, 0.35 + 0.65 * sin((h.age - 0.24) * 3.74));
+      const brace = clamp(attacker.x * direction, -1, 1);
+      h.tilt = mix(h.tilt, attacker.x, step * 6.2);
+      h.lift = mix(h.lift, lift, step * 9);
+      h.roll = mix(h.roll, h.lift * direction, step * 8);
+      const escaping = max(0, defender.x * direction);
+      const pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.12 * max(0, attacker.y) + strain : -0.66;
+      const push = (0.28 + 0.447 * escaping) * h.lift;
+      const modifier = (cpu ? -1 : 1) * novice * 0.35;
+      h.pressure = clamp(h.pressure + step * (pressure + modifier - 0.234 * push));
+      h.space = clamp(h.space + step * (push - pressure * 0.434 - (attacker.hold ? 0 : 0.31) + modifier * -0.44));
+      if (defender.evade && escaping > 0.42) h.space += 0.316;
+      if (h.pressure >= 1 && h.age > 1.022 && !coach) {
+        under.stats.taps++;
+        this.finish(top, 'submission');
+      } else if (h.space >= (cpu ? 0.591 : 0.793) || (coach && h.age > 2.89) || h.age > 5.87) {
+        h.escaped = h.space >= (cpu ? 0.591 : 0.793);
+        if (h.escaped) {
+          under.stats.escapes++;
+          this.emit('escape', under);
+        } else this.emit('release', top);
+        phase(h, 'rise');
+      }
+    } else if (h.phase === 'rise' && h.age > 0.79) {
+      if (coach && h.escaped) this.finish(this.you, 'escape');
+      this.grip = null;
+      for (const f of [top, under]) {
+        f.balance = 0.831;
+        f.fatigue = clamp(f.fatigue + 0.033);
+        f.open = 0;
+        f.age = 0;
+        f.blendTime = 0;
+      }
+      return;
+    }
+    onMat(h);
+  }
+
+  tick(p: Input, r: Input = neutral()) {
+    this.events.length = 0;
+    if (this.result) return;
+    this.time += step;
+    this.tapTime = p.tap ? this.tapTime + step : 0;
+    this.reaction = max(0, this.reaction - step * 0.982);
+    if (this.tapTime > 0.575) {
+      this.you.stats.taps++;
+      this.finish(this.rival, 'yield');
+      return;
+    }
+    this.projectiles();
+    if (this.grip) {
+      this.struggle(p, r);
+      return;
+    }
+    const pair = [this.you, this.rival];
+    for (const f of pair) {
+      if (f.drawn >= 0) this.axes.set(f, heldBlade(f).axis);
+      const input = f === this.you ? p : r;
+      this.prepare(f, input);
+      this.advance(f, input);
+    }
+    const apart = this.you.pos.clone().sub(this.rival.pos);
+    const d = apart.length();
+    const clearance = 0.263 * (this.you.scale + this.rival.scale);
+    if (d < clearance) {
+      apart.normalize().multiplyScalar((clearance - d) * 0.5);
+      this.you.pos.add(apart).clampLength(0, 3.45);
+      this.rival.pos.sub(apart).clampLength(0, 3.45);
+    }
+    for (const f of pair) {
+      if (stepFeet(f, step)) this.emit('step', f, 0.38);
+      pose(f, standing(f));
+    }
+    for (const f of pair) {
+      if (this.grip || this.result) break;
+      this.contact(f);
+    }
+  }
+}
