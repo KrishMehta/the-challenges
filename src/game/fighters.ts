@@ -110,6 +110,7 @@ export function fighter(id: number, z: number, yaw: number, knives = 0) {
     duration: 0,
     active: 0.18,
     hit: false,
+    evaded: false,
     locked: false,
     side: 1 as Side,
     lastHand: 1 as Side,

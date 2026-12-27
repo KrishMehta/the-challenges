@@ -29,6 +29,33 @@ test('the audible boot precedes the last sidestep by a human reaction interval',
   }
 });
 
+test('a sidestep still counts when the dodge recovers before a slow rush finishes', () => {
+  for (const direction of [-1, 1]) {
+    const d = new Duel({ opponent: 11, drill: true, difficulty: 0 });
+    const partner = new Opponent(d, 'rush');
+    for (let i = 0; i < 750 && !d.result; i++) {
+      d.tick(
+        {
+          ...neutral(),
+          x: (i >= 171 && i < 188) || i >= 243 ? direction : 0,
+          evade: i === 171,
+          clinch: i === 243,
+          hold: i >= 243
+        },
+        partner.decide(d)
+      );
+      if (d.events.some(e => e.kind === 'miss' && e.by === d.rival)) {
+        assert.equal(d.you.cooldown, 0);
+        assert.ok(d.events.some(e => e.kind === 'slip' && e.by === d.you));
+      }
+    }
+    assert.equal(d.you.stats.slips, 1);
+    assert.equal(d.you.stats.counters, 1);
+    assert.equal(d.you.stats.damage, 0);
+    assert.deepEqual(d.result, { win: true, cause: 'submission' });
+  }
+});
+
 test('guard drill separates an early block, a timed deflection and a late hit', () => {
   function meet(start: number, pulse = false) {
     const d = new Duel({ opponent: 1, drill: true, difficulty: 0 }),

@@ -149,6 +149,7 @@ export class Duel {
     f.move = move;
     f.age = 0;
     f.hit = false;
+    f.evaded = false;
     f.hitTime = 0;
     f.deflection = 0;
     f.locked = false;
@@ -292,6 +293,9 @@ export class Duel {
       target = heading(f.pos, rival.pos);
     const busy = attacks.has(m);
     const early = f.age < f.wind * (m === 'rush' ? 0.68 : 0.565);
+    // Remember the step during the committed attack. A slow rush can
+    // finish after the other fighter is free to dodge again.
+    if (busy && !early && rival.move === 'evade') f.evaded = true;
     const travel = f.age - f.wind;
     if (m === 'ready' || m === 'feint' || m === 'draw' || (m === 'evade' && f.age > 0.175) || (busy && early))
       f.aim = target;
@@ -446,7 +450,7 @@ export class Duel {
       f.balance = max(0.07, f.balance - (m === 'rush' ? 0.462 : 0.195));
       f.stats.misses++;
       this.emit('miss', f);
-      if (g.move === 'evade' || (g.cooldown > 0 && g.sinceAction < 0.694)) {
+      if (f.evaded) {
         g.slip = f.open + 0.176;
         g.stats.slips++;
         this.emit('slip', g);

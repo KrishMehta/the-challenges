@@ -63,14 +63,26 @@ const praise: Record<Drill, string> = {
   disarm: 'The blade is on the leather. Watch the free hand while you close.'
 };
 
-function feedback(d: Duel) {
+function drillTip(lesson: Drill, d: Duel) {
+  if (lesson !== 'rush' || !d.result?.win) return exercises[lesson].tip;
+  if (!d.you.stats.slips)
+    return d.you.stats.damage
+      ? 'You held the pin, but the charge landed. Step to the side when the front boot plants.'
+      : 'You got the pin. Try stepping aside and letting the charge miss before you take the arm.';
+  return 'You stepped clear. This time, catch the arm before your partner recovers.';
+}
+
+function feedback(d: Duel, bridged: boolean) {
   const s = d.you.stats,
     r = d.rival.stats;
   if (d.result?.cause === 'yield') return 'You tapped out. You can come back to this exchange at any time.';
-  if (d.final && d.result?.win)
-    return d.result.cause === 'escape'
-      ? 'Your hips moved before his weight settled. This time you freed yourself.'
-      : 'You found the gap under his arm and made him move his feet.';
+  if (d.final && d.result?.win) {
+    if (d.result.cause === 'balance') return 'You found the gap under his arm and made him move his feet.';
+    const finish = bridged
+      ? 'You bridged into the rising shoulder and made room to turn.'
+      : 'You braced and turned your hips to clear his grip.';
+    return s.lost === 3 ? 'He took all three daggers. ' + finish : finish;
+  }
   if (d.result?.win) {
     if (s.slips && s.counters) return 'You used the miss to take the arm and stayed with the turn.';
     if (r.lost) return 'Once the dagger was loose, you closed the distance.';
@@ -410,7 +422,7 @@ export class Bout {
       return panel(
         first(d.rival.id) + ' · ' + this.title,
         title,
-        report(this.earned ? praise[this.lesson] : exercises[this.lesson].tip, first(d.rival.id)) +
+        report(this.earned ? praise[this.lesson] : drillTip(this.lesson, d), first(d.rival.id)) +
           actions(options) +
           link('home', 'Main menu')
       );
@@ -433,7 +445,7 @@ export class Bout {
       report(
         this.study?.applied && win && d.result?.cause === 'submission'
           ? this.study.applied + ' You held the pin.'
-          : feedback(d)
+          : feedback(d, this.bridge)
       ) +
         (this.study?.applied && (!win || d.result?.cause !== 'submission')
           ? '<p class="fine">' + this.study.applied + '</p>'
