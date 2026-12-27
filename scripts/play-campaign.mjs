@@ -2,18 +2,23 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { chromium } from 'playwright';
+import { captureMix } from './capture.mjs';
 import { serve } from './serve.mjs';
 
 const risk = process.argv.includes('--risk');
-const capture = process.argv.includes('--video');
+const drills = process.argv.includes('--drills');
+assert.ok(!risk || !drills, 'Choose one campaign');
+const sound = process.argv.includes('--sound');
+const capture = sound || process.argv.includes('--video');
 const external = process.argv.find(a => a.startsWith('https://'));
 const site = external ? { url: external } : await serve();
-const dir = 'showcase/' + (external ? 'live-' : '') + (risk ? 'risk' : 'clean');
+const dir = 'showcase/' + (external ? 'live-' : '') + (risk ? 'risk' : drills ? 'drills' : 'clean');
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: !process.argv.includes('--visible') });
 const viewport = { width: 1440, height: 900 };
 const page = await browser.newPage({ viewport, recordVideo: capture ? { dir, size: viewport } : undefined });
-page.setDefaultTimeout(12500);
+const mix = sound ? await captureMix(page, dir) : undefined;
+page.setDefaultTimeout(16000);
 const errors = [];
 page.on('pageerror', err => {
   errors.push(err.message);
@@ -37,13 +42,18 @@ const press = async name => {
     .click();
 };
 const play = async kind => {
-  await visible('#hud[data-kind="' + kind + '"]');
+  // A locator's retry backoff can consume the whole first reaction window.
+  await page.waitForFunction(kind => {
+    const hud = document.querySelector('#hud');
+    return !hud.hidden && hud.dataset.kind === kind && document.querySelector('#loader').hidden;
+  }, kind);
   const started = Date.now();
   return t => wait(t + started - Date.now());
 };
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('the-challenges.v1')).campaign);
 const snap = async (name, t = 0) => {
   await wait(t);
+  mix?.mark(name);
   await page.screenshot({ path: dir + '/' + name + '.jpg', quality: 91 });
 };
 const result = async name => {
@@ -117,6 +127,7 @@ async function readList(i) {
 }
 async function reload() {
   const c = await saved();
+  await mix?.flush();
   await page.reload();
   await visible('[data-action=continue]');
   await press('continue');
@@ -139,6 +150,29 @@ async function drill(name) {
   await result(name);
   await press('leave');
 }
+async function train(week) {
+  await press('drill');
+  if (week === 1) {
+    await play('bout');
+    await reload();
+    assert.equal((await saved()).night.pending, 'drill');
+  }
+  const tick = await play('bout');
+  if (week === 1) await dodge(tick, 1540);
+  else {
+    await tick([0, 0, 2740, 2470, 2020][week]);
+    await k.down('Shift');
+    if (week === 3) await k.down('d');
+    await wait(week === 3 ? 1850 : 565);
+    await release('d', 'Shift');
+  }
+  const text = await result('drilled-' + week);
+  assert.match(text, /well read/i);
+  await press('leave');
+  await visible('[data-action=dawn]');
+  assert.ok((await saved()).night.trained);
+}
+
 async function run() {
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
   await visible('[data-action=continue]');
@@ -156,7 +190,9 @@ async function run() {
   tick = await play('bout');
   await k.up('w');
   await snap('imogen', 360);
-  if (risk) {
+  if (drills) {
+    await parry(tick, 1730, 280);
+  } else if (risk) {
     await dodge(tick);
   } else {
     await tick(720);
@@ -168,12 +204,13 @@ async function run() {
     await k.up('t');
   }
   const a = await result('assessment');
-  if (!risk) assert.ok(a.includes('yielded'));
+  if (drills) assert.match(a, /Violet wins/i);
+  else if (!risk) assert.ok(a.includes('yielded'));
   await press('next');
   await visible('[data-action=rhiannon]');
   await snap('ward', 560);
   await press('rhiannon');
-  if (risk) {
+  if (risk || drills) {
     await press('pass');
     await press('pass');
   } else {
@@ -183,7 +220,7 @@ async function run() {
   for (let i = 1; i <= 4; i++) {
     await visible('[data-action=sneak]');
     await snap('book-' + i, 520);
-    if (!risk && i === 3) {
+    if (!risk && !drills && i === 3) {
       await press('sneak');
       await play('sneak');
       await k.down('w');
@@ -191,7 +228,7 @@ async function run() {
       await k.up('w');
       assert.equal((await saved()).night.list, 'missed');
       await snap('missed', 370);
-    } else if (!risk && i === 4) {
+    } else if (!risk && !drills && i === 4) {
       await press('skipped');
     } else {
       await readList(i);
@@ -212,7 +249,8 @@ async function run() {
       await snap('risk-' + i, 385);
       await press('accept');
     }
-    if (!risk || i > 1) await press('recover');
+    if (drills) await train(i);
+    else if (!risk || i > 1) await press('recover');
     await visible('[data-action=dawn]');
     if (i === 1) await reload();
     await snap('choices-' + i, 470);
@@ -254,28 +292,40 @@ async function run() {
   tick = await play('bout');
   await release('w');
   await snap('lesson', 560);
-  if (!risk) {
-    await tick(2470);
-    await snap('stripped');
-    await tick(3710);
-    await snap('held');
-    await tick(6500);
-    await snap('released');
-    await k.press('q');
-    await tick(8170);
-    await snap('second');
+  if (drills) {
+    await k.down('t');
+    await wait(682);
+    await k.up('t');
+    await result('yield-substitute');
+    assert.equal(await page.locator('[data-action=next]:visible').count(), 0);
+    await press('retry');
+    tick = await play('bout');
+    await parry(tick, 1750, 260);
+  } else {
+    if (!risk) {
+      await tick(2470);
+      await snap('stripped');
+      await tick(3710);
+      await snap('held');
+      await tick(6500);
+      await snap('released');
+      await k.press('q');
+      await tick(8170);
+      await snap('second');
+    }
+    await page
+      .locator('#htip')
+      .filter({ hasText: /turn out|Bridge/i })
+      .waitFor({ timeout: 16000 });
+    await k.down('Shift');
+    await k.down('d');
+    await wait(420);
+    await k.press('Space');
+    await visible('[data-screen=result] h2');
+    await release('d', 'Shift');
   }
-  await page
-    .locator('#htip')
-    .filter({ hasText: /turn out|Bridge/i })
-    .waitFor({ timeout: 16000 });
-  await k.down('Shift');
-  await k.down('d');
-  await wait(420);
-  await k.press('Space');
-  await visible('[data-screen=result] h2');
-  await release('d', 'Shift');
-  await result('learned');
+  const lesson = await result('learned');
+  if (drills) assert.match(lesson, /balance broken/i);
   await press('next');
   await visible('[data-action=gate]');
   await snap('debrief', 440);
@@ -316,7 +366,10 @@ try {
   await snap('failure');
   throw e;
 } finally {
+  await mix?.flush().catch(e => console.error(e.message));
+  const end = Date.now();
   await page.close();
   await browser.close();
   site.server?.close();
+  await mix?.render(end);
 }
