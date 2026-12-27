@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three';
 
 import { type Fighter, pose } from './fighters';
-import { blend, clamp, ease, fist, heading, mix, sides, spatial, v, type Form } from './frame';
+import { blend, clamp, ease, fist, front, heading, mix, q, sides, spatial, v, wave, type Form } from './frame';
 import { standing, stepFeet } from './motion';
 
 export type Grip = {
@@ -19,6 +19,7 @@ export type Grip = {
   space: number;
   roll: number;
   weak: number;
+  fromFloor: boolean;
   counter: boolean;
   stripped: boolean;
   escaped: boolean;
@@ -57,6 +58,7 @@ export function lock(top: Fighter, under: Fighter, edge: number, counter: boolea
     space: 0,
     roll: 0,
     weak: 1,
+    fromFloor: false,
     stripped: false,
     bridged: false,
     entrySide,
@@ -68,12 +70,19 @@ export function lock(top: Fighter, under: Fighter, edge: number, counter: boolea
 
 export function phase(h: Grip, next: Grip['phase']) {
   h.start = [h.top.form, h.under.form];
+  if (next === 'rise') h.fromFloor = h.phase === 'pin';
+  if (next === 'down') {
+    h.origin.copy(h.under.pos).addScaledVector(front(h.yaw), 0.516);
+    h.origin.addScaledVector(front(h.yaw), Math.max(0, 1.392 - h.origin.distanceTo(h.top.pos)));
+  }
   h.phase = next;
   h.age = 0;
   if (next === 'rise') {
     for (const [i, f] of [h.top, h.under].entries()) {
-      f.yaw = h.yaw + i * Math.PI;
-      f.pos.copy(spatial(h.origin, h.yaw).pt(i ? -0.19 : 0.19, 0, i ? -0.72 : 0.72)).clampLength(0, 3.43);
+      const side = i ? -1 : 1;
+      const dx = h.fromFloor ? 0.565 : 0.19;
+      f.yaw = h.yaw + Math.atan2(dx, 0.72) + i * Math.PI;
+      f.pos.copy(spatial(h.origin, h.yaw).pt(side * dx, 0, side * 0.72)).clampLength(0, 3.43);
       f.move = 'ready';
       f.age = 0;
       f.guard = 0;
@@ -143,18 +152,18 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
     lean = h.tilt,
     force = h.lift;
   const arch = 0.053 * force + 0.014 * Math.sin(h.age * 7);
-  const twist = side * 0.26;
+  const twist = side * 0.428;
   const down = h.phase === 'down';
   const t = attacker ? h.top : h.under;
   const arc = Math.sin(fall * Math.PI);
   if (!attacker) {
     return {
       hip: pt(0.018 * side, 0.156 * k + arch + 0.048 * arc, 0.019 * k),
-      pelvis: rot(Math.PI * 0.5 - 0.079 * force, Math.PI, twist * 0.68),
-      spine: rot(1.62 + 0.08 * force, Math.PI, twist),
-      chest: rot(1.619, Math.PI, twist),
-      neck: rot(1.514, Math.PI, twist - 0.06),
-      head: rot(down ? 1.481 : 1.26, Math.PI + 0.12, 0.41 + 0.16 * side),
+      pelvis: rot(Math.PI * 0.5 - 0.079 * force, Math.PI, twist * 0.2).multiply(q(0, twist * 0.43, 0)),
+      spine: rot(1.62 + 0.08 * force, Math.PI, 0.19 * twist).multiply(q(0, twist * 0.84, 0)),
+      chest: rot(1.619, Math.PI, 0.16 * twist).multiply(q(0, twist, 0)),
+      neck: rot(1.514, Math.PI, 0.138 * twist - 0.06).multiply(q(0, twist * 0.61, 0)),
+      head: rot(down ? 1.481 : 1.26, Math.PI + 0.12, 0.41 + 0.16 * side).multiply(q(0, twist * 0.64, 0)),
       hands: sides.map(s => {
         const pinned = s === 1;
         const point = down
@@ -172,7 +181,7 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
       feet: sides.map(s => ({
         point: pt(
           -s * (0.243 + 0.067 * force) * k,
-          (down ? 0.117 : 0.087) * k + arc * (s > 0 ? 0.312 : 0.149),
+          (down ? 0.117 : 0.087) * k + (down ? 0 : arc * (s > 0 ? 0.312 : 0.149)),
           k * (down ? 0.828 : 0.617 + s * 0.109 - 0.095 * force)
         ),
         pole: dir(-s * 0.32, 1, 0.28),
@@ -214,33 +223,130 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
   };
 }
 
+export const riseTime = (h: Grip) => (h.fromFloor ? 1.32 : 0.72);
+
+// Peel away to opposite sides. One knee folds under the hips while
+// the other boot plants. Hold the plant until it carries the weight.
+function rise(h: Grip, i: number, f: Fighter) {
+  const begin = h.start[i],
+    upright = standing(f);
+  const t = clamp(h.age / riseTime(h));
+  const u = ease(0, 1, t);
+  if (u <= 0 || u >= 1) return u === 0 ? begin : upright;
+  if (!h.fromFloor) {
+    const moving = blend(begin, upright, u);
+    for (const [j, leg] of moving.feet.entries()) {
+      const phase = j ? ease(0.05, 0.53, t) : ease(0.42, 0.98, t);
+      leg.point.copy(begin.feet[j].point).lerp(upright.feet[j].point, phase);
+      leg.point.y += 0.054 * Math.sin(phase * Math.PI);
+    }
+    return moving;
+  }
+
+  const { pt, dir, rot } = spatial(f.pos, f.yaw, f.scale);
+  const plant = i ? 1 : 0;
+  const knee: Form = {
+    ...upright,
+    hip: pt(i ? -0.071 : 0.06, i ? 0.37 : 0.462, -0.173),
+    pelvis: rot(-0.361, i ? 0.195 : -0.21),
+    spine: rot(-0.684, i ? 0.12 : -0.21),
+    chest: rot(-0.885, i ? -0.21 : 0.19),
+    neck: rot(-0.52),
+    head: rot(-0.314),
+    hands: sides.map((s, j) => {
+      const post = j !== plant;
+      return {
+        point: post ? pt(0.365 * s, 0.135, -0.57) : pt(0.167 * s, 0.728, -0.758),
+        pole: dir(s * 0.75, -0.45, 0.55),
+        rotation: fist(s, dir(0, post ? -0.52 : 0.13, -1), dir(-s * 0.35, post ? -1 : 0.67, 0.2)),
+        curl: post ? 0.13 : 0.54
+      };
+    }),
+    feet: sides.map((s, j) =>
+      j === plant
+        ? upright.feet[j]
+        : {
+            point: pt(0.248 * s, 0.196, 0.295),
+            pole: dir(s * 0.29, -0.31, -1),
+            rotation: rot(-1.06, -s * 0.36),
+            curl: 0.455
+          }
+    ),
+    breath: 0.78,
+    strain: 0.492
+  };
+  const half = i ? 0.48 : 0.389;
+  const rise = ease(half, 1, t),
+    curl = ease(i ? 0.04 : 0, half, t);
+  const out = rise > 0 ? blend(knee, upright, rise) : blend(begin, knee, curl);
+  if (curl > 0 && rise === 0) {
+    out.hip.addScaledVector(dir(i ? -0.202 : 0.164, i ? -0.019 : 0.103, i ? 0.071 : -0.028), Math.sin(curl * Math.PI));
+    for (const [j, leg] of out.feet.entries()) {
+      const swing = j === plant ? ease(0.04, half * 0.87, t) : ease(0.11, half, t);
+      leg.point.copy(begin.feet[j].point).lerp(knee.feet[j].point, swing);
+      leg.point.y += 0.112 * Math.sin(swing * Math.PI);
+    }
+  } else if (rise > 0) {
+    const leg = out.feet[1 - plant];
+    leg.point.y += 0.072 * Math.sin(Math.PI * rise);
+  }
+  return out;
+}
+
+export function tapOnMat(h: Grip, elapsed: number) {
+  const f = h.under;
+  const mat = spatial(h.origin, h.yaw);
+  const out = canvas(h, false, 1);
+  const free = out.hands[0];
+  const pat = wave(0.016, 0.207, 0.228, 0.321, elapsed) + wave(0.322, 0.421, 0.457, 0.596, elapsed);
+  const reach = ease(0, 0.164, elapsed);
+  free.point.lerp(mat.pt(0.367, 0.216 - 0.15 * pat, -0.709 * f.scale), reach);
+  free.rotation.slerp(fist(-1, mat.dir(0.29, -0.029, -1), mat.dir(0, -1, 0)), reach);
+  free.curl = mix(free.curl, 0.055, reach);
+  pose(f, out);
+  const lift = ease(0.34, 0.83, elapsed);
+  const upper = canvas(h, true, 1);
+  upper.hip.addScaledVector(mat.dir(0.078, 0.068, 0), lift);
+  upper.chest.slerp(mat.rot(-0.71, Math.PI / 2, 0.06), lift);
+  upper.spine.slerp(mat.rot(-0.71, Math.PI / 2), lift);
+  upper.head.slerp(mat.rot(-0.66, Math.PI / 2), lift);
+  upper.hands[1].point.addScaledVector(mat.dir(0.192, 0.16, 0), lift);
+  upper.hands[1].curl *= 1 - lift;
+  pose(h.top, upper);
+}
+
 export function onMat(h: Grip) {
   for (const [i, f] of [h.top, h.under].entries()) {
-    if (h.phase === 'down' && i === 0) continue;
+    if (h.phase === 'down' && i === 0) {
+      pose(f, blend(h.start[0], standing(f), ease(0.025, 0.453, h.age)));
+      continue;
+    }
     if (h.phase === 'rise') {
-      const u = clamp(h.age / 0.786);
-      const b = standing(f);
-      const out = blend(h.start[i], b, ease(0, 1, u));
-      if (out !== b && u > 0) {
-        out.hip.y -= 0.162 * Math.sin(u * Math.PI);
-        for (const leg of out.feet) leg.point.y += 0.066 * Math.sin(u * Math.PI);
-      }
-      pose(f, out);
+      pose(f, rise(h, i, f));
       continue;
     }
     const tieUp = h.phase === 'tie',
       falling = h.phase === 'cast' || h.phase === 'down';
     const u = falling ? ease(0, 0.654, h.age) : tieUp ? ease(0, 0.217, h.age) : 1;
     const end = tieUp ? tie(h, !i) : canvas(h, !i, u);
-    const body = !i && falling ? ease(0.096, 0.664, h.age) : u;
+    const body = h.phase === 'down' ? ease(0.056, 0.603, h.age) : !i && falling ? ease(0.096, 0.664, h.age) : u;
     const out = blend(h.start[i], end, body);
-    if (falling && u > 0 && u < 1) {
+    if (falling && u > 0 && u < 1 && body > 0 && body < 1) {
       const flight = Math.sin(u * Math.PI);
-      if (i === 1) {
+      if (h.phase === 'down') {
+        // The struck rider sits back over the heels. Keep a boot in
+        // contact until the hips and shoulders take the weight.
+        out.hip.y -= 0.143 * flight;
+        for (const [j, leg] of out.feet.entries()) {
+          const swing = ease(j ? 0.18 : 0.25, 0.599, h.age);
+          leg.point.copy(h.start[i].feet[j].point).lerp(end.feet[j].point, swing);
+          leg.point.y += Math.sin(swing * Math.PI) * (j ? 0.038 : 0.074);
+        }
+      } else if (i === 1) {
         out.hip.y += 0.104 * flight;
         out.hip.addScaledVector(spatial(h.origin, h.yaw).dir(-0.138, 0, -0.162), flight);
         for (const leg of out.feet) leg.point.y += 0.136 * flight;
-      } else if (body > 0) {
+      } else {
         const drive = spatial(h.origin, h.yaw);
         out.hip.addScaledVector(drive.dir(0.238, 0.096, 0.094), flight);
         for (const [j, leg] of out.feet.entries()) {

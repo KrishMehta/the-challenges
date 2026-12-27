@@ -251,7 +251,10 @@ export class Bout {
     }
     if (d.result || this.earned) {
       this.linger += step;
-      if (this.linger > (this.earned ? 0.56 : 0.84)) return 'finish';
+      d.settle();
+      for (const e of d.events) foley(this.stage, d, e);
+      if (this.linger > (this.earned && this.lesson !== 'disarm' && this.lesson !== 'rush' ? 0.56 : 0.876))
+        return 'finish';
       return;
     }
     const cpu = this.brain.decide(d);
@@ -367,7 +370,7 @@ export class Bout {
     const done = this.earned || d.result;
     const line = this.until > d.time && (!done || this.speaker === 'Instructor');
     return {
-      title: this.title,
+      title: device === 'touch' && this.card.mode === 'free' ? this.title + ' · ' + first(d.rival.id) : this.title,
       task: objective,
       note: this.lesson
         ? device === 'touch'

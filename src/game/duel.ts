@@ -2,7 +2,7 @@ import type { Vector3 } from 'three';
 
 import { attacks, fighter, neutral, pose, type Fighter, type Input, type Move, xaden } from './fighters';
 import { clamp, delta, ease, front, heading, mix, right, sides, step, sweep, turn, v, type Side } from './frame';
-import { lock, onMat, phase, reverse, type Grip } from './grapple';
+import { lock, onMat, phase, reverse, riseTime, tapOnMat, type Grip } from './grapple';
 import { fadeFrom, standing, stepFeet } from './motion';
 import { bladeLength, heldBlade } from './weapons';
 
@@ -527,6 +527,54 @@ export class Duel {
     this.hurt(g, f, armed ? 0.771 : power, zone === 'head');
   }
   private axes = new Map<Fighter, Vector3>();
+  private afterBell = 0;
+
+  // Let bodies and steel come to rest. No further hit can count after the call.
+  settle() {
+    this.events.length = 0;
+    if (!this.afterBell) {
+      for (const a of this.loose) a.live = false;
+      if (!this.grip)
+        for (const f of [this.you, this.rival]) {
+          fadeFrom(f, 0.365);
+          f.move = 'ready';
+          f.guard = 0;
+          f.vel.set(0, 0, 0);
+          f.age = 0;
+        }
+    }
+    this.afterBell += step;
+    this.projectiles();
+    if (this.grip) {
+      if (
+        this.grip.phase === 'pin' &&
+        (this.result?.cause === 'submission' || (this.result?.cause === 'yield' && this.grip.under === this.you))
+      )
+        tapOnMat(this.grip, this.afterBell);
+      return;
+    }
+    for (const f of [this.you, this.rival]) {
+      f.time += step;
+      f.age += step;
+      f.blendTime = max(0, f.blendTime - step);
+      stepFeet(f, step);
+      const out = standing(f);
+      if (this.result?.cause === 'yield' && f === this.you) {
+        const hand = out.hands[0],
+          open = ease(0.016, 0.442, this.afterBell);
+        hand.point.lerp(
+          f.pos
+            .clone()
+            .addScaledVector(right(f.yaw), -0.38 * f.scale)
+            .addScaledVector(front(f.yaw), 0.197)
+            .setY(1.709 * f.scale),
+          open
+        );
+        hand.curl *= 1 - open;
+      }
+      pose(f, out);
+    }
+  }
 
   private projectiles() {
     for (const a of this.loose) {
@@ -670,7 +718,7 @@ export class Duel {
         } else this.emit('release', top);
         phase(h, 'rise');
       }
-    } else if (h.phase === 'rise' && h.age > 0.79) {
+    } else if (h.phase === 'rise' && h.age > riseTime(h)) {
       if (coach && h.escaped) this.finish(this.you, 'escape');
       this.grip = null;
       for (const f of [top, under]) {

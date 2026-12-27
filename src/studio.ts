@@ -3,6 +3,7 @@ import * as T from 'three';
 import type { Duel } from './game/duel';
 import type { Fighter } from './game/fighters';
 import { clamp, delta, ease, front, ground, heading, mix, right, v } from './game/frame';
+import { riseTime } from './game/grapple';
 import { loadFighter, type Model } from './rider';
 import { dagger } from './rider/steel';
 import type { Preferences } from './save';
@@ -209,7 +210,7 @@ export class Studio {
   async use(state: SceneFrame) {
     const serial = ++this.serial;
     const outside = state.shot === 'outside';
-    const preview = state.shot === 'home' && !this.lobbyReady;
+    const preview = (state.shot === 'home' || state.shot === 'walk') && !this.lobbyReady;
     const { work, wanted } = this.cast(state, preview);
     const [models] = await Promise.all([work, this.hall.ready, outside ? this.prepareOutside() : null]);
     if (serial !== this.serial) return false;
@@ -304,12 +305,14 @@ export class Studio {
     }
     const close = h
       ? h.phase === 'rise'
-        ? 1 - ease(0.06, 0.71, h.age)
+        ? h.fromFloor
+          ? 1 - ease(0.13, 0.89, h.age / riseTime(h))
+          : 0
         : h.phase === 'pin'
           ? 1
           : h.phase === 'tie'
             ? 0
-            : ease(0, 0.57, h.age)
+            : (h.phase === 'down' ? 0.427 : 1) * ease(0, 0.57, h.age)
       : 0;
     const wantFirst = this.prefs.view === 'first' && state.shot === 'duel' && !h;
     if (this.first !== wantFirst) {
@@ -334,7 +337,7 @@ export class Studio {
     const mid = me.pos.clone().lerp(other.pos, 0.5);
     const z = this.close;
     mid.y = mix((me.scale + other.scale) * 0.422 + 0.04, 0.317, z);
-    const angle = targetAngle + mix(still ? 1.259 : 1.095, h?.under === me ? 0.938 : 2.039, z) + this.orbit;
+    const angle = targetAngle + mix(still ? 1.259 : 1.095, h?.under === me ? 1.121 : 2.312, z) + this.orbit;
     const speed = still ? 2.46 : 4.03;
     const error = delta(angle - this.yaw);
     this.yaw += this.cut ? error : clamp(error * alpha(still ? 4.45 : 7.86), -dt * speed, dt * speed);
@@ -343,7 +346,8 @@ export class Studio {
     const vertical = 1.082 + 0.185 * Math.max(0, d.distance - 1) + 0.079 * clamp(Math.abs(error));
     const horizontal = (d.distance * 0.5 + 0.696) / Math.max(0.37, camera.aspect);
     const dist = Math.max(vertical, horizontal) / Math.tan((fov * Math.PI) / 360);
-    const aim = mix(dist, Math.max(2.04, 1.69 / camera.aspect), z);
+    const gettingUp = h?.phase === 'rise' && h.fromFloor ? Math.sin(Math.PI * clamp(h.age / riseTime(h))) : 0;
+    const aim = mix(dist, Math.max(2.04, 1.69 / camera.aspect), z) + gettingUp * 0.796;
     this.range = mix(this.range, aim, alpha(7.9));
     this.lens(this.yaw, this.focus, this.range, mix(1.58, 3.036, z) + this.elevated, fov);
     if (this.shake > 0 && !still) camera.position.x += Math.sin(state.time * 157) * this.shake;

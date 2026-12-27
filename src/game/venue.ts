@@ -1,5 +1,5 @@
 import { type Fighter, fighter, pose } from './fighters';
-import { clamp, delta, front, heading, step, v } from './frame';
+import { clamp, delta, front, heading, q, step, v } from './frame';
 import { standing, stepFeet } from './motion';
 
 export function place(id: number, x: number, z: number, yaw = 0, mode: Fighter['mode'] = 'rest') {
@@ -35,7 +35,7 @@ export function look(f: Fighter, point: ReturnType<typeof v>, react: number, dt:
   f.time += dt;
   f.yaw += clamp(delta(heading(f.pos, point) - f.yaw), -0.63 * dt, 0.63 * dt);
   const form = standing(f);
-  form.chest.multiply(spatialPitch(-0.167 * react));
+  form.chest.multiply(q(-0.167 * react));
   for (const [i, hand] of form.hands.entries()) {
     hand.point.addScaledVector(front(f.yaw), react * 0.186);
     hand.point.y += react * (i ? 0.197 : 0.293);
@@ -43,7 +43,6 @@ export function look(f: Fighter, point: ReturnType<typeof v>, react: number, dt:
   }
   pose(f, form);
 }
-import { q as spatialPitch } from './frame';
 
 export const lectern = v(0, 0, -3.92);
 export const patrol = v(-2.71, 0, -1.42);
