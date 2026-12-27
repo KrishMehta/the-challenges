@@ -16,6 +16,7 @@ export const checkpoints = [
   'plan',
   'morning',
   'substitute',
+  'lesson',
   'debrief',
   'gate',
   'done'
@@ -29,10 +30,12 @@ export interface Night {
   studied: boolean;
   trained: boolean;
   effect: Effect;
+  pending?: 'scout' | 'drill';
 }
 export interface RecordEntry {
   opponent: number;
   win: boolean;
+  held?: boolean;
   cause: Cause;
   seconds: number;
   stats: Fighter['stats'];
@@ -113,6 +116,7 @@ export function noteBout(c: Campaign, d: Duel) {
   c.history.push({
     opponent: d.rival.id,
     win: outcome.win,
+    held: d.grip?.under === d.you,
     cause: outcome.cause,
     stats: { ...d.you.stats },
     seconds: d.time,
@@ -140,6 +144,10 @@ export function assessmentNote(c: Campaign) {
   const a = c.history[0];
   if (!a) return 'Rhiannon waits on the mat.';
   if (a.win) return 'You earned that win. Imogen won’t leave the same opening twice.';
+  if (a.cause === 'yield' && !a.held)
+    return a.stats.damage
+      ? 'You got out before she took your arm. Let’s work on the hit that made you tap.'
+      : 'You called it before she could hurt you. We can start here, where you get to try again.';
   if (a.cause === 'yield') return 'You tapped. She kept turning your arm. The healers put your shoulder back in place.';
   if (a.cause === 'submission')
     return 'She trapped your arm before you could turn. It took a healer to set your shoulder.';
@@ -169,6 +177,7 @@ export const labels: Record<Checkpoint, string> = {
   plan: 'Night watch',
   morning: 'Challenge',
   substitute: 'The substitute',
+  lesson: 'Xaden’s lesson',
   debrief: 'After the bell',
   gate: 'The ascent',
   done: 'Results'
@@ -191,7 +200,7 @@ export const rivals = [
   },
   {
     cue: 'A second straight',
-    note: 'Block the first. Move off the line of the second before she can pull her hand back.',
+    note: 'Block the first. Move off the line of the second before he can pull his hand back.',
     wrong: 'A long shoulder dip'
   }
 ];
@@ -224,6 +233,9 @@ export function readCampaign(raw: unknown): Campaign | null {
     Array.isArray(n.spent) &&
     n.spent.length <= 2 &&
     n.spent.every(t => ['risk', 'drill', 'recover', 'scout'].includes(t)) &&
+    typeof n.studied === 'boolean' &&
+    typeof n.trained === 'boolean' &&
+    (n.pending === undefined || ((n.pending === 'scout' || n.pending === 'drill') && n.spent.includes(n.pending))) &&
     ['tired', 'absent', 'none', 'unchanged'].includes(n.effect);
   if (
     !okNight(c.night) ||
@@ -244,7 +256,10 @@ export function readCampaign(raw: unknown): Campaign | null {
   if (c.history.length !== c.week + Number(later)) return null;
   if (c.week === 0 && !['arrival', 'assessment', 'ward', 'rhiannon', 'sawyer'].includes(c.at)) return null;
   if (c.week > 0 && ['arrival', 'assessment', 'ward', 'rhiannon', 'sawyer'].includes(c.at)) return null;
-  if ((c.week === 4 && c.at === 'morning') || (c.week < 4 && ['substitute', 'debrief', 'gate', 'done'].includes(c.at)))
+  if (
+    (c.week === 4 && c.at === 'morning') ||
+    (c.week < 4 && ['substitute', 'lesson', 'debrief', 'gate', 'done'].includes(c.at))
+  )
     return null;
   return c;
 }

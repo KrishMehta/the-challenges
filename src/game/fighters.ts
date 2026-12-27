@@ -36,7 +36,7 @@ export const styles: Style[] = [
   'snare',
   'pressure'
 ];
-export type Mode = 'walk' | 'spar' | 'view' | 'rest';
+export type Mode = 'walk' | 'sneak' | 'spar' | 'view' | 'rest';
 export type Attack = 'jab' | 'cross' | 'hook' | 'rush' | 'reach' | 'throw';
 export const attacks = new Set<Move>(['jab', 'cross', 'hook', 'rush', 'reach', 'throw']);
 export type Input = {
@@ -105,6 +105,7 @@ export function fighter(id: number, z: number, yaw: number, knives = 0) {
     move: 'ready' as Move,
     dir: front(yaw),
     aim: yaw,
+    tossPoint: v(),
     wind: 0.3,
     duration: 0,
     active: 0.18,
@@ -120,8 +121,11 @@ export function fighter(id: number, z: number, yaw: number, knives = 0) {
     open: 0,
     impact: 0,
     guardAge: 0,
+    freshGuard: false,
+    steering: 0,
     offGuard: 1,
     staggerSide: 1 as Side,
+    capacity: knives,
     blades: Array.from({ length: knives }, (_, i) => i),
     drawn: -1,
     cooldown: 0,

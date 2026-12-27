@@ -9,13 +9,13 @@ import { createTailoring } from './proportions';
 import { presets } from './pose';
 import { Rig } from './rig';
 import { cadets, type Fighter } from '../game/fighters';
-import { q, v } from '../game/frame';
-import { heldBlade } from '../game/weapons';
-import { dagger } from './steel';
+import { v } from '../game/frame';
+import { heldBlade, sockets } from '../game/weapons';
+import { dagger, sheath } from './steel';
 
 const library = new Map<string, Promise<THREE.Group>>();
 const textures = new Map<string, THREE.Texture>();
-// GLTF geometry can be shared by an onlooker and a Time Trial ghost. On the
+// GLTF geometry can be shared by an onlooker and a fighter. On the
 // last release, let Three free the buffers and its hidden morph data textures.
 // Keep the parsed assets for instant re-selection without another download.
 type HeadResource = THREE.Texture | THREE.BufferGeometry;
@@ -177,7 +177,8 @@ export async function loadFighter(id: number, background = false, light = false)
   });
   const rig = new Rig(skeleton, parts);
   const blades = Array.from({ length: 3 }, dagger);
-  group.add(...blades);
+  const holders = Array.from({ length: 3 }, sheath);
+  group.add(...blades, ...holders);
   const hide = parts.filter(part => ['Hair', 'Brow', 'Lashes', 'Eyes', 'Face'].includes(part.name));
   let disposed = false;
   return {
@@ -194,6 +195,18 @@ export async function loadFighter(id: number, background = false, light = false)
       group.scale.setScalar(f.scale);
       rig.update(f);
       for (const [i, blade] of blades.entries()) {
+        const scabbard = holders[i],
+          slot = sockets[i];
+        scabbard.visible = i < f.capacity;
+        if (scabbard.visible) {
+          scabbard.position
+            .copy(slot.point)
+            .applyQuaternion(f.form.pelvis)
+            .addScaledVector(f.form.hip, 1 / f.scale)
+            .addScaledVector(f.pos, -1 / f.scale);
+          scabbard.quaternion.copy(f.form.pelvis).multiply(slot.rotation);
+          scabbard.scale.setScalar(1 / f.scale);
+        }
         blade.visible = f.blades.includes(i);
         if (!blade.visible) continue;
         blade.scale.setScalar(1 / f.scale);
@@ -205,13 +218,8 @@ export async function loadFighter(id: number, background = false, light = false)
             .multiplyScalar(1 / f.scale);
           blade.quaternion.setFromUnitVectors(v(0, 1, 0), axis);
         } else {
-          const r = f.form.pelvis;
-          blade.position
-            .set(i === 2 ? -0.175 : 0.185, 0.037, i === 1 ? 0.113 : -0.039)
-            .applyQuaternion(r)
-            .addScaledVector(f.form.hip, 1 / f.scale)
-            .addScaledVector(f.pos, -1 / f.scale);
-          blade.quaternion.copy(r).multiply(q(Math.PI - 0.26 - i * 0.105, 0, i === 2 ? 0.21 : -0.19));
+          blade.position.copy(scabbard.position);
+          blade.quaternion.copy(scabbard.quaternion);
         }
       }
     },

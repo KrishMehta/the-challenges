@@ -46,6 +46,7 @@ function counter(d: Duel) {
         guardUntil = d.time + 0.187;
       p.guard = guardUntil > d.time;
       if (r.open > 0 || me.slip > 0 || me.parry > 0) {
+        p.clinch = me.move === 'ready' && d.distance < 1.29;
         p.hold = true;
         if (d.distance > 1.16) p.y = 1;
       }

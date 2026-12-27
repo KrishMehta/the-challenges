@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-function forge() {
+function forge(cover = false) {
   const parts: T.BufferGeometry[] = [];
   const add = (piece: T.BufferGeometry, y: number, color: number) => {
     const geometry = piece.index ? piece.toNonIndexed() : piece;
@@ -14,6 +14,18 @@ function forge() {
     geometry.deleteAttribute('uv');
     parts.push(geometry);
   };
+  if (cover) {
+    add(new T.CylinderGeometry(0.012, 0.039, 0.267, 8).scale(1, 1, 0.53), 0.211, 0x332326);
+    for (const [radius, y] of [
+      [0.041, 0.092],
+      [0.036, 0.148],
+      [0.016, 0.328]
+    ]) {
+      add(new T.CylinderGeometry(radius, radius, 0.014, 8).scale(1, 1, 0.55), y, 0x926d40);
+    }
+    add(new T.CylinderGeometry(0.011, 0.017, 0.028, 8).scale(1, 1, 0.53), 0.341, 0x775a3b);
+    return mergeGeometries(parts);
+  }
   const edge = new T.CylinderGeometry(0.002, 0.026, 0.231, 4, 1, false).scale(1, 1, 0.34);
   edge.computeVertexNormals();
   add(edge, 0.2, 0xcad7db);
@@ -28,6 +40,10 @@ function forge() {
 
 const metal = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.41, roughness: 0.295, side: T.DoubleSide });
 const geometry = forge();
+const cover = forge(true);
+export function sheath() {
+  return new T.Mesh(cover, metal);
+}
 export function dagger() {
   const result = new T.Mesh(geometry, metal);
   result.castShadow = true;

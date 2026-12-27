@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { Duel } from '../src/game/duel';
+import { neutral } from '../src/game/fighters';
+import { step } from '../src/game/frame';
+import { Opponent } from '../src/game/opponent';
+
+test('the audible boot precedes the last sidestep by a human reaction interval', () => {
+  for (const opponent of [6, 11]) {
+    for (const difficulty of [0, 1, 2] as const) {
+      const d = new Duel({ opponent, difficulty });
+      const brain = new Opponent(d);
+      let boot = -1;
+      for (let i = 0; i < 390; i++) {
+        const input = neutral();
+        if (boot > 0 && i === boot + 35) {
+          input.x = 1;
+          input.evade = true;
+        }
+        d.tick(input, brain.decide(d));
+        if (boot < 0 && d.events.some(e => e.by === d.rival && e.kind === 'step' && e.value > 0.8)) boot = i;
+        if (d.you.stats.slips) break;
+      }
+      assert.ok(boot > 0);
+      assert.equal(d.you.stats.slips, 1);
+      assert.equal(d.you.stats.damage, 0);
+    }
+  }
+});
+
+test('guard drill separates an early block, a timed deflection and a late hit', () => {
+  function meet(start: number, pulse = false) {
+    const d = new Duel({ opponent: 1, drill: true, difficulty: 0 }),
+      partner = new Opponent(d, 'guard');
+    for (let i = 0; i < 400; i++) {
+      d.tick({ ...neutral(), guard: i >= start && (!pulse || i % 24 !== 0) }, partner.decide(d));
+      const contact = d.events.find(e => ['punch', 'miss', 'block', 'parry'].includes(e.kind));
+      if (contact) return contact.kind;
+    }
+  }
+  assert.equal(meet(0), 'block');
+  assert.equal(meet(0, true), 'block');
+  assert.equal(meet(225), 'parry');
+  assert.equal(meet(257), 'parry');
+  assert.equal(meet(360), 'punch');
+});
+
+test('one held sidestep and grip cannot play a bout or learn an escape', () => {
+  for (const opponent of [6, 11, 12, 13, 14, 8]) {
+    for (const difficulty of [0, 1, 2] as const) {
+      const d = new Duel({ opponent, armed: opponent !== 6, lesson: opponent === 8, difficulty });
+      const ai = new Opponent(d);
+      for (let i = 0; i < 18 / step && !d.result; i++)
+        d.tick({ ...neutral(), x: 1, hold: true, clinch: i === 0 }, ai.decide(d));
+      assert.ok(!d.result?.win);
+      assert.equal(d.you.stats.counters, 0);
+    }
+  }
+});
+
+test('the blade cannot come out of a sheath to finish a stripped throw', () => {
+  const d = new Duel({ opponent: 13, armed: true, seed: 1 }),
+    r = new Opponent(d);
+  for (let i = 0; i < 324; i++) d.tick({ ...neutral(), draw: i === 0, toss: i === 183 }, r.decide(d));
+  assert.equal(d.you.stats.throws, 0);
+  assert.ok(d.you.blades.length + d.you.stats.lost === 3);
+  assert.ok(d.loose.filter(a => a.by === d.you).every(a => !a.live));
+});
+
+test('point-blank tosses do not fly backwards and a committed release cannot track a dodge', () => {
+  for (const close of [false, true]) {
+    const d = new Duel({ armed: true });
+    for (let i = 0; i < 290; i++) {
+      d.tick(
+        { ...neutral(), draw: i === 0, y: close && i < 123 ? 1 : 0, toss: i === 180 },
+        { ...neutral(), x: i === 204 ? 1 : 0, evade: !close && i === 204 }
+      );
+    }
+    assert.equal(d.you.stats.throws, close ? 0 : 1);
+    assert.equal(d.rival.stats.damage, 0);
+    assert.equal(d.you.blades.length, close ? 3 : 2);
+  }
+});
+
+test('recovering clears the opening fatigue left by an earlier bout', () => {
+  for (const strain of [0, 0.33]) {
+    const d = new Duel({ strain });
+    for (let i = 0; i < 400; i++) d.tick(neutral());
+    assert.ok(Math.abs(d.you.fatigue - strain * 0.68) < 1e-5);
+    for (let i = 0; i < 1250; i++) d.tick(neutral());
+    assert.equal(d.you.fatigue, 0);
+  }
+});
+
+test('a landing carries the previous lean into the pin without a one-tick head snap', () => {
+  const d = new Duel({ opponent: 8, armed: true, lesson: true });
+  const brain = new Opponent(d);
+  let landings = 0;
+  for (let i = 0; i < 16 / step; i++) {
+    const before = d.grip?.phase;
+    d.tick(neutral(), brain.decide(d));
+    if (before === 'cast' && d.grip?.phase === 'pin') {
+      landings++;
+      for (const f of [d.you, d.rival]) {
+        assert.ok(f.points.head.distanceTo(f.previous.head) < 0.018);
+      }
+    }
+  }
+  assert.ok(landings > 1);
+});

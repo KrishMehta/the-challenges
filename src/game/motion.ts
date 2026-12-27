@@ -1,3 +1,4 @@
+import { sockets } from './weapons';
 import { postures } from '../rider/posture';
 import { cadets, type Fighter } from './fighters';
 import {
@@ -26,13 +27,14 @@ export function stepFeet(f: Fighter, dt: number, place = false) {
   const speed = f.vel.length() / f.scale;
   const fighting = f.mode === 'spar';
   const running = clamp((speed - 1.4) * 0.54);
+  const plant = f.move === 'rush' ? wave(f.wind * 0.135, f.wind * 0.285, f.wind * 0.914, f.wind + 0.075, f.age) : 0;
   const targets = sides.map(side => {
     const width = fighting ? 0.199 + f.guard * 0.033 : 0.12;
     const lead = fighting ? -0.216 * side * (1 - 0.48 * running) : -0.047 * side;
     const p = f.pos
       .clone()
       .addScaledVector(right(f.yaw), width * side * f.scale)
-      .addScaledVector(front(f.yaw), lead * f.scale);
+      .addScaledVector(front(f.yaw), (lead + (side < 0 ? 0.153 * plant : 0)) * f.scale);
     p.y = ground(p) + 0.086 * f.scale;
     return { p, yaw: f.yaw - (side > 0 && fighting ? 0.56 : 0.105 * side) };
   });
@@ -58,7 +60,7 @@ export function stepFeet(f: Fighter, dt: number, place = false) {
     const a = f.gait[i];
     a.start.copy(a.foot);
     a.fromYaw = a.yaw;
-    f.gaitClock = clamp(0.286 / (1 + 0.36 * speed), 0.108, 0.28);
+    f.gaitClock = plant && i === 0 && speed < 0.51 ? f.wind * 0.333 : clamp(0.286 / (1 + 0.36 * speed), 0.108, 0.28);
     a.goal.copy(targets[i].p).addScaledVector(f.vel, f.gaitClock * 1.32);
     a.progress = 0;
     f.foot = i;
@@ -113,7 +115,9 @@ export function standing(f: Fighter): Form {
   const slip = f.move === 'evade' ? wave(0, 0.108, 0.234, 0.42, t) : 0;
   const recoil = f.move === 'stagger' ? wave(0, 0.083, 0.169, f.duration, t) : 0;
   const weight = slip * f.dodge;
-  const low = (rush ? 0.134 : hook ? 0.068 : 0.026) * pull + slip * 0.125 + 0.035 * g + 0.052 * (1 - f.balance);
+  const quiet = f.mode === 'sneak' ? g : 0;
+  const low =
+    0.14 * quiet + (rush ? 0.134 : hook ? 0.068 : 0.026) * pull + slip * 0.125 + 0.035 * g + 0.052 * (1 - f.balance);
   const lunge = (rush ? 0.139 : 0.067) * strike;
   const torso = (calm ? 0.026 : 0.135) + low * 0.91 + (rush ? 0.37 : 0.21) * strike + 0.084 * stride - recoil * 0.28;
   const twist = calm
@@ -160,6 +164,20 @@ export function standing(f: Fighter): Form {
       palm = dir(-side, 0.12, 0.17);
       pole = dir(side * 0.37, -0.2, 1);
       curl = portrait?.curl ?? 0.245;
+      if (f.mode === 'walk' && g) {
+        x = mix(x, side * 0.157, g);
+        y = mix(y, 1.427, g);
+        z = mix(z, -0.299, g);
+        fingers.lerp(dir(-side * 0.24, 0.85, -0.46), g);
+        palm.lerp(dir(-side, 0.02, 0.39), g);
+        pole.lerp(dir(side * 0.47, -1, 0.23), g);
+        curl = mix(curl, 1.19, g);
+      }
+      if (quiet) {
+        y += quiet * (side > 0 ? -0.018 : 0.087);
+        z -= quiet * 0.146;
+        curl += quiet * 0.135;
+      }
       if (rest) {
         [x, y, z] = rest.wrist;
         fingers = dir(...rest.fingers);
@@ -196,17 +214,25 @@ export function standing(f: Fighter): Form {
         fingers = dir(-0.4, 0.28, -0.904);
         palm = dir(-0.956, -0.1, 0.31);
       }
-      if (side > 0 && f.move === 'draw') {
-        const h = wave(0, 0.161, 0.208, f.duration, t);
-        x = mix(x, 0.224, h);
-        y = mix(y, 0.949, h);
-        z = mix(z, 0.01, h);
-        fingers.lerp(dir(0.03, -0.38, -0.91), h);
-        pole.lerp(dir(0.8, 0.04, 1), h);
+      if (side > 0 && f.move === 'draw' && f.blades.length) {
+        const h = wave(0, 0.17, 0.224, f.duration, t);
+        fingers.lerp(dir(0.04, -0.55, -0.77), h);
+        pole.lerp(dir(0.88, 0.045, 1), h);
+        curl = mix(curl, 0.42, wave(0, 0.107, 0.128, 0.169, t));
       }
     }
     const rotation = fist(side, fingers, palm);
     const point = pt(x, y + dy, z);
+    if (side > 0 && f.move === 'draw' && f.blades.length) {
+      const slot = sockets[f.blades[0]];
+      const hand = slot.point
+        .clone()
+        .multiplyScalar(scale)
+        .addScaledVector(slot.axis, -0.265 * ease(0.18, 0.292, t))
+        .applyQuaternion(pelvis)
+        .add(hip);
+      point.lerp(hand, wave(0, 0.164, 0.283, f.duration, t));
+    }
     if (rest) point.add(fingers.normalize().multiplyScalar(0.081 * scale));
     return { point, rotation, pole, curl };
   });

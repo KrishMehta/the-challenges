@@ -23,11 +23,16 @@ export type Grip = {
   stripped: boolean;
   escaped: boolean;
   bridged: boolean;
+  entrySide: number;
+  freeTurn: boolean;
+  wasLoose: boolean;
 };
 
 export function lock(top: Fighter, under: Fighter, edge: number, counter: boolean): Grip {
   const origin = top.pos.clone().lerp(under.pos, 0.5).clampLength(0, 3.1);
   const yaw = heading(top.pos, under.pos);
+  const entrySide = Math.abs(under.steering) > 0.33 ? Math.sign(under.steering) : 0;
+  const wasLoose = under.guardAge === 0;
   for (const f of [top, under]) {
     f.vel.set(0, 0, 0);
     f.reachBuffer = 0;
@@ -54,6 +59,9 @@ export function lock(top: Fighter, under: Fighter, edge: number, counter: boolea
     weak: 1,
     stripped: false,
     bridged: false,
+    entrySide,
+    freeTurn: entrySide === 0,
+    wasLoose,
     escaped: false
   };
 }
@@ -79,6 +87,7 @@ export function reverse(h: Grip) {
   h.yaw += Math.PI;
   h.top.stats.reversals++;
   h.edge = 0.65;
+  h.freeTurn = true;
   phase(h, 'cast');
 }
 
@@ -94,7 +103,7 @@ function tie(h: Grip, attacker: boolean): Form {
   const offset = (attacker ? -0.12 : -0.09) + pull * 0.095;
   const elbow = attacker ? -1 : 1;
   return {
-    hip: pt(offset * 0.53, height, 0.312 + 0.046 * push),
+    hip: pt(offset * 0.53 - 0.043, height, 0.358 + 0.046 * push),
     pelvis: rot(-0.157, 0.16 - pull * 0.19, -0.084 * pull),
     spine: rot(-0.29, -0.07, -0.17 * pull),
     chest: rot(-0.356 + 0.09 * push, 0.11 * elbow - 0.24 * pull, -0.21 * pull),

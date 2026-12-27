@@ -283,7 +283,17 @@ export class Opponent {
       return a;
     }
     const range =
-      plan === 'rush' ? 2.407 : plan === 'cast' ? 3.641 : plan === 'cut' ? 1.301 : plan === 'bait' ? 1.683 : 1.019;
+      this.exercise === 'guard'
+        ? 1.56
+        : plan === 'rush'
+          ? 2.407
+          : plan === 'cast'
+            ? 3.641
+            : plan === 'cut'
+              ? 1.301
+              : plan === 'bait'
+                ? 1.683
+                : 1.019;
     if (d0 > range) {
       a.y = answer ? 0.98 : 0.786;
       a.x = (f.style === 'duel' ? 0.283 : 0.127) * this.foot;

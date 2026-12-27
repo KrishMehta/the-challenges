@@ -60,6 +60,7 @@ export type Beat =
   | 'warn'
   | 'feint'
   | 'hurt'
+  | 'close'
   | 'learned';
 export type Event = { kind: Beat; by: Fighter; value: number };
 export type Flying = {
@@ -201,6 +202,7 @@ export class Duel {
       f.locked = false;
       f.hit = false;
     }
+    f.steering = input.x;
     if (input.clinch) f.reachBuffer = 0.269;
     if (f.move === 'ready' && f.age > 0.453) f.chain = 0;
     const rival = this.other(f);
@@ -214,7 +216,6 @@ export class Duel {
       f.chain < 3 &&
       f.fatigue < 0.73 &&
       f.age > f.wind + f.active * 0.98;
-    if (input.hold && counter && f.move !== 'reach' && this.distance < 1.31) f.reachBuffer = 0.127;
     if (free || cancel || chain) {
       if (f.reachBuffer > 0 && (free || counter || chain)) {
         if (!free) fadeFrom(f, 0.082);
@@ -233,12 +234,18 @@ export class Duel {
         );
       } else if (input.fake && free) this.begin(f, 'feint');
       else if (input.draw && free && f.blades.length && f.drawn < 0) this.begin(f, 'draw');
-      else if (input.toss && free && f.drawn >= 0) this.begin(f, 'throw');
+      else if (input.toss && free && f.drawn >= 0) {
+        if (this.distance < 1.28) this.emit('close', f);
+        else this.begin(f, 'throw');
+      }
     }
     const m = f.move;
     const guard = input.guard && m === 'ready';
     if (guard) {
-      if (f.guardAge === 0 && f.offGuard > 0.19) this.emit('guard', f);
+      if (f.guardAge === 0) {
+        f.freshGuard = f.offGuard >= 0.124;
+        if (f.freshGuard) this.emit('guard', f);
+      }
       f.guardAge += dt;
       f.offGuard = 0;
     } else {
@@ -247,11 +254,12 @@ export class Duel {
     }
     f.guard = clamp(f.guard + dt * (guard ? 8.67 : -7.9));
     if (m === 'ready') {
-      const floor = f === this.rival && this.rules.tired ? 0.39 : 0;
+      const floor =
+        f === this.you ? this.rules.strain * 0.68 * (1 - ease(4.5, 11, this.time)) : this.rules.tired ? 0.39 : 0;
       f.fatigue = max(floor, f.fatigue - dt * (guard ? 0.045 : 0.137));
       if (!f.open) f.balance = min(1, f.balance + dt * (guard ? 0.281 : 0.446) * (1 - 0.54 * f.fatigue));
     }
-    if (m === 'draw' && f.age >= 0.18 && f.drawn < 0 && f.blades.length) {
+    if (m === 'draw' && f.age >= 0.18 && f.age - step < 0.18 && f.drawn < 0 && f.blades.length) {
       f.drawn = f.blades[0];
       f.stats.draws++;
       this.emit('draw', f);
@@ -269,6 +277,7 @@ export class Duel {
     if (m === 'ready' || m === 'feint' || m === 'draw' || (m === 'evade' && f.age > 0.175) || (busy && early))
       f.aim = target;
     if (m === 'reach' && f.age < 0.135) f.aim = target;
+    if (m === 'throw' && early) f.tossPoint.copy(rival.points.sternum);
     const rotation = (m === 'stagger' ? 1.53 : m === 'reach' ? 16.5 : m === 'rush' ? 5.99 : 8.92) * step;
     if (m !== 'stagger') f.yaw += clamp(delta(f.aim - f.yaw), -rotation, rotation);
     const desired = v();
@@ -306,18 +315,30 @@ export class Duel {
   }
 
   private lose(f: Fighter, reason: 'strip' | 'throw' | 'catch', by: Fighter) {
+    if (reason === 'throw' && f.drawn < 0) return;
     const slot = f.drawn >= 0 ? f.drawn : f.blades[0];
     if (slot == null) return;
     const held = f.drawn >= 0;
     const hilt = held ? heldBlade(f).base.clone() : f.form.hip.clone().addScaledVector(right(f.yaw), 0.18);
     f.drawn = -1;
     f.blades.splice(f.blades.indexOf(slot), 1);
-    const aim = this.other(f).points.sternum.clone().sub(hilt);
     const thrown = reason === 'throw';
-    const velocity = thrown
-      ? aim.normalize().multiplyScalar(11.6)
-      : right(f.yaw).multiplyScalar(f === this.you ? -2.8 : 2.8);
-    velocity.y += thrown ? this.distance * 0.412 : 1.35;
+    let velocity;
+    if (thrown) {
+      // Lock the target while the wrist is still drawn back. Once the
+      // elbow starts forward the release cannot track a late sidestep.
+      const target = f.tossPoint;
+      const yaw = f.aim + clamp(delta(heading(hilt, target) - f.aim), -0.181, 0.181);
+      const span = max(0.31, Math.hypot(target.x - hilt.x, target.z - hilt.z));
+      const duration = max(0, span - bladeLength) / 11.6;
+      velocity = front(yaw).multiplyScalar(span);
+      velocity.y = clamp(target.y - hilt.y, -0.61 * span, 0.61 * span);
+      velocity.normalize().multiplyScalar(11.6);
+      velocity.y += 4.905 * duration;
+    } else {
+      velocity = right(f.yaw).multiplyScalar(f === this.you ? -2.8 : 2.8);
+      velocity.y = 1.35;
+    }
     this.loose.push({
       by: f,
       slot,
@@ -390,7 +411,7 @@ export class Duel {
     if (m === 'throw') {
       if (t > 0.062) {
         f.hit = true;
-        this.lose(f, 'throw', f);
+        if (f.drawn >= 0) this.lose(f, 'throw', f);
       }
       return;
     }
@@ -455,7 +476,11 @@ export class Duel {
     const hand = zone === 'right' || zone === 'left';
     const facing = abs(delta(heading(g.pos, f.pos) - g.yaw)) < 1.33;
     const covered = g.guard > 0.387 && facing;
-    const parry = covered && g.guardAge > 0 && g.guardAge < 0.262 + (g === this.you && this.rules.drill ? 0.099 : 0);
+    const parry =
+      covered &&
+      g.freshGuard &&
+      g.guardAge > 0 &&
+      g.guardAge < 0.262 + (g === this.you && this.rules.drill ? 0.099 : 0);
     if (grabbing) {
       if (covered && parry && f.parry <= 0 && g.open <= 0) {
         f.open = 0.49;
@@ -563,11 +588,16 @@ export class Duel {
     const level = this.rules.difficulty - 1;
     const novice = (this.rules.drill ? 0.26 : 0) - level * 0.216;
     const strain = clamp((under.fatigue - top.fatigue) * 0.238, -0.19, 0.19);
+    // A turn has to change the line of pressure. Continuing an old strafe
+    // straight through the grab offers the other fighter the same hip.
+    if (abs(defender.x) < 0.33 || defender.x * h.entrySide <= 0) h.freeTurn = true;
+    if (!defender.guard) h.wasLoose = true;
+    const braced = defender.guard && (h.freeTurn || h.wasLoose);
     if (h.phase === 'tie') {
       const effort = attacker.hold ? 1 : 0;
       const base = abs(attacker.x) + max(0, -attacker.y) * 0.66;
       h.tilt = mix(h.tilt, attacker.x, step * 8);
-      const out = abs(defender.x) * 0.69 + (defender.evade ? 0.19 : 0) + (defender.guard ? 0.23 : 0);
+      const out = abs(defender.x) * (braced ? 0.694 : 0.237) + (defender.evade ? 0.19 : 0) + (braced ? 0.23 : 0);
       h.space += step * max(0, out - 0.31) * 1.24;
       const intent = effort * (0.598 + base * 0.687 + strain) + max(0, h.edge) * 0.148;
       const resistance = 0.498 + out * 0.398 + (cpu ? novice : -novice) * 0.46;
@@ -602,7 +632,6 @@ export class Duel {
       this.emit('fall', top);
       phase(h, 'pin');
       h.weak = top.dodge;
-      h.tilt = 0;
       h.space = 0;
       if (this.final && top === this.you) this.finish(top, 'balance');
     } else if (h.phase === 'down' && h.age >= 0.662) {
@@ -617,8 +646,9 @@ export class Duel {
       h.lift = mix(h.lift, lift, step * 9);
       h.roll = mix(h.roll, h.lift * direction, step * 8);
       const escaping = max(0, defender.x * direction);
-      const pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.12 * max(0, attacker.y) + strain : -0.66;
-      const push = (0.28 + (defender.guard ? 0.936 : 0.447) * escaping) * h.lift;
+      const resistance = !cpu && defender.guard ? 0.167 : !cpu ? 0.259 * abs(defender.x) : 0;
+      const pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.128 * max(0, attacker.y) + strain - resistance : -0.66;
+      const push = (0.28 + (braced ? 0.968 : !cpu ? 0.447 : h.bridged ? 0.558 : 0.085) * escaping) * h.lift;
       const modifier = (cpu ? -1 : 1) * novice * 0.35;
       h.pressure = clamp(h.pressure + step * (pressure + modifier - 0.234 * push));
       h.space = clamp(h.space + step * (push - pressure * 0.434 - (attacker.hold ? 0 : -0.27) + modifier * -0.44));
@@ -684,7 +714,7 @@ export class Duel {
       this.rival.pos.sub(apart).clampLength(0, 3.45);
     }
     for (const f of pair) {
-      if (stepFeet(f, step)) this.emit('step', f, 0.38);
+      if (stepFeet(f, step)) this.emit('step', f, f.move === 'rush' && f.age < f.wind ? 0.97 : 0.38);
       pose(f, standing(f));
     }
     for (const f of pair) {
