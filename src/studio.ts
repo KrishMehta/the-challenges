@@ -1,0 +1,422 @@
+import * as T from 'three';
+
+import type { Duel } from './game/duel';
+import type { Fighter } from './game/fighters';
+import { clamp, delta, ease, front, ground, heading, mix, right, v } from './game/frame';
+import { loadFighter, type Model } from './rider';
+import { dagger } from './rider/steel';
+import type { Preferences } from './save';
+import { createHall, type HallMood } from './world/hall';
+import { desk } from './world/ledger';
+
+type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
+export type Shot = 'home' | 'view' | 'walk' | 'list' | 'duel' | 'watch' | 'outside' | 'book' | 'quiet';
+export type Cast = { fighter: Fighter; extra?: boolean; invisible?: boolean };
+export type SceneFrame = {
+  shot: Shot;
+  cast: Cast[];
+  mood: HallMood;
+  time: number;
+  duel?: Duel;
+  zoom: number;
+  progress: number;
+  yaw: number;
+};
+export function frame(): SceneFrame {
+  return { shot: 'home', cast: [], mood: 'day', time: 0, zoom: 0.26, progress: 0, yaw: 0 };
+}
+
+function footprint() {
+  const pixels = new Uint8Array(64 * 64 * 4);
+  for (let n = 0; n < 4096; n++) {
+    const x = ((n % 64) - 31.5) / 32,
+      y = (Math.floor(n / 64) - 31.5) / 32;
+    pixels.set([21, 14, 16, Math.round(255 * clamp(1 - Math.hypot(x, y)) ** 1.55)], n * 4);
+  }
+  const map = new T.DataTexture(pixels, 64, 64);
+  map.magFilter = map.minFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+const footprintMap = footprint();
+const patch = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function contact() {
+  const shade = new T.MeshBasicMaterial({ map: footprintMap, transparent: true, depthWrite: false });
+  const spots = [new T.Mesh(patch, shade), new T.Mesh(patch, shade), new T.Mesh(patch, shade)];
+  const group = new T.Group();
+  group.add(...spots);
+  return {
+    group,
+    update(f: Fighter, outside: boolean) {
+      for (const [i, spot] of spots.entries()) {
+        const pt = i < 2 ? f.form.feet[i].point : f.form.hip;
+        const floor = outside ? 0 : ground(pt);
+        const strength = clamp(1 - (pt.y - floor - (i === 2 ? 0.16 : 0.084)) * (i === 2 ? 1.03 : 4.9));
+        spot.position.copy(pt);
+        spot.position.y = floor + 0.007;
+        if (i === 2) {
+          spot.scale.set(0.56 + strength * 0.681, 1, 0.69 + strength * 0.76);
+          spot.rotation.y = f.yaw;
+        } else {
+          spot.quaternion.copy(f.form.feet[i].rotation);
+          const toe = v(0, 0, -1).applyQuaternion(spot.quaternion);
+          spot.rotation.set(0, Math.atan2(-toe.x, -toe.z), 0);
+          spot.scale.set(0.192 + strength * 0.27, 1, 0.27 + strength * 0.39);
+          spot.position.addScaledVector(toe.setY(0), 0.061);
+        }
+        spot.visible = strength > 0.024;
+      }
+      group.position.z = outside ? 4 : 0;
+    }
+  };
+}
+
+const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+const bladeUp = v(0, 1, 0);
+const graphics = ['low', 'medium', 'high'];
+
+export class Studio {
+  readonly renderer: T.WebGLRenderer;
+  readonly hallScene = new T.Scene();
+  readonly camera = new T.PerspectiveCamera(38, 1, 0.045, 135);
+  private hall = createHall(this.hallScene);
+  private desk = desk();
+  private outdoors?: Mountains;
+  private arriving?: Promise<Mountains>;
+  private active: Model[] = [];
+  private stock = new Map<string, Promise<Model>>();
+  private shadows = Array.from({ length: 7 }, contact);
+  private knives = Array.from({ length: 6 }, dagger);
+  private serial = 0;
+  private quality = 2;
+  private fit = 1;
+  private small = false;
+  private measure: number[] = [];
+  private since = 0;
+  private pixelWidth = 0;
+  private pixelHeight = 0;
+  private focus = v();
+  private yaw = 0.93;
+  private elevated = 0;
+  private orbit = 0;
+  private manual = 0;
+  private first = false;
+  private close = 0;
+  private range = 4;
+  private cut = true;
+  private previous: Shot = 'home';
+  private loaded = false;
+  private target = v();
+  private shake = 0;
+  private onField = false;
+  private keyFrame = -1;
+  private motionTime = 0;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private prefs: Preferences
+  ) {
+    this.small = matchMedia('(pointer:coarse)').matches;
+    this.quality = this.small ? 1 : 2;
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.hallScene.add(this.desk.group, ...this.knives);
+    this.resize();
+  }
+
+  resize() {
+    const h = innerHeight || 1,
+      w = innerWidth || 1;
+    const manual = graphics.indexOf(this.prefs.quality);
+    if (manual >= 0) {
+      this.quality = manual;
+      this.fit = 1;
+    }
+    const cap = (this.small ? [0.53, 0.884, 1.52] : [0.929, 1.68, 2.97])[this.quality] * 1e6;
+    const scale = Math.min(devicePixelRatio || 1, Math.sqrt(cap / (w * h)), this.small ? 1.72 : 1.67) * this.fit;
+    const width = Math.round(w * scale),
+      height = Math.round(h * scale);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (width === this.pixelWidth && height === this.pixelHeight) return;
+    this.pixelWidth = width;
+    this.pixelHeight = height;
+    this.renderer.setSize(width, height, false);
+    this.renderer.shadowMap.enabled = this.quality > 0;
+    this.measure.length = 0;
+    this.since = 0;
+  }
+
+  private adaptive(dt: number) {
+    if (this.prefs.quality !== 'auto' || document.hidden || dt <= 0 || dt > 0.12) return;
+    this.since += dt;
+    this.measure.push(dt);
+    if (this.since < 2.2 || this.measure.length < 35) return;
+    this.measure.sort((a, b) => a - b);
+    const p80 = this.measure[Math.floor(this.measure.length * 0.8)];
+    const target = this.small ? 0.0334 : 0.0167;
+    if (p80 > target * 1.25) {
+      if (this.quality > 0) {
+        this.quality--;
+        this.fit = 1;
+      } else this.fit = Math.max(0.711, this.fit - 0.117);
+      this.resize();
+    } else if (p80 < 0.0183 && this.fit < 1) {
+      this.fit = Math.min(1, this.fit + 0.053);
+      this.resize();
+    }
+    this.measure.length = 0;
+    this.since = 0;
+  }
+
+  prepareOutside() {
+    return (this.arriving ??= import('./world/ascent')
+      .then(async m => {
+        this.outdoors = await m.createAscent(this.quality);
+        return this.outdoors;
+      })
+      .catch(e => {
+        this.arriving = undefined;
+        throw e;
+      }));
+  }
+
+  async use(state: SceneFrame) {
+    const serial = ++this.serial;
+    const outside = state.shot === 'outside';
+    const wanted: string[] = [];
+    const work = state.cast.map(({ fighter, extra }) => {
+      const base = fighter.id + '-' + (extra ? 'extra' : this.quality === 0 ? 'light' : 'hero');
+      let key = base;
+      while (wanted.includes(key)) key += '+';
+      wanted.push(key);
+      let pending = this.stock.get(key);
+      if (!pending) {
+        pending = loadFighter(fighter.id, !!extra, this.quality === 0).catch(e => {
+          this.stock.delete(key);
+          throw e;
+        });
+      }
+      this.stock.delete(key);
+      this.stock.set(key, pending);
+      return pending;
+    });
+    const [models] = await Promise.all([Promise.all(work), this.hall.ready, outside ? this.prepareOutside() : null]);
+    if (serial !== this.serial) return false;
+    for (const a of this.active) a.group.removeFromParent();
+    for (const k of this.stock.keys()) {
+      if (this.stock.size <= (this.small ? 6 : 9)) break;
+      if (wanted.includes(k)) continue;
+      this.stock.get(k)?.then(
+        m => m.dispose(),
+        () => {}
+      );
+      this.stock.delete(k);
+    }
+    this.onField = outside;
+    this.active = models;
+    const scene = outside ? this.outdoors!.scene : this.hallScene;
+    for (const [i, m] of models.entries()) {
+      scene.add(m.group);
+      m.showHead(true);
+      scene.add(this.shadows[i].group);
+    }
+    this.shadows.slice(models.length).forEach(sh => sh.group.removeFromParent());
+    this.loaded = true;
+    this.first = false;
+    this.orbit = 0;
+    this.manual = 0;
+    this.shake = 0;
+    this.cut = true;
+    this.since = 0;
+    this.measure.length = 0;
+    this.render(state, 0);
+    return true;
+  }
+
+  pivot(dx: number, dy: number) {
+    this.manual = 1.95;
+    this.orbit = clamp(this.orbit - dx, -2.15, 2.15);
+    this.elevated = clamp(this.elevated + dy, -0.45, 1.02);
+  }
+  center() {
+    this.orbit = this.elevated = this.manual = 0;
+  }
+  hit(n: number) {
+    if (!this.prefs.motion) this.shake = Math.max(this.shake, 0.018 * n);
+  }
+
+  private lens(yaw: number, centre: T.Vector3, distance: number, height: number, fov: number, offset = 0) {
+    const camera = this.camera;
+    camera.fov = fov;
+    camera.position.copy(centre).addScaledVector(front(yaw), -distance);
+    camera.position.y = height;
+    camera.lookAt(centre);
+    if (offset) camera.setViewOffset(innerWidth, innerHeight, -offset * innerWidth, 0, innerWidth, innerHeight);
+  }
+
+  private fighting(state: SceneFrame, dt: number) {
+    const d = state.duel!,
+      h = d.grip,
+      me = d.you,
+      other = d.rival;
+    const camera = this.camera,
+      still = this.prefs.motion;
+    const alpha = (rate: number) => (this.cut ? 1 : damp(rate, dt));
+    const targetAngle = h ? h.yaw + (h.top === me ? 0 : Math.PI) : heading(me.pos, other.pos);
+    this.manual = Math.max(0, this.manual - dt);
+    if (!this.manual) {
+      this.orbit *= Math.exp(-3.25 * dt);
+      this.elevated *= Math.exp(-3.25 * dt);
+    }
+    const close = h
+      ? h.phase === 'rise'
+        ? 1 - ease(0.06, 0.71, h.age)
+        : h.phase === 'pin'
+          ? 1
+          : h.phase === 'tie'
+            ? 0
+            : ease(0, 0.57, h.age)
+      : 0;
+    const wantFirst = this.prefs.view === 'first' && state.shot === 'duel' && !h;
+    if (this.first !== wantFirst) {
+      this.first = wantFirst;
+      this.cut = true;
+    }
+    if (wantFirst) {
+      this.yaw += delta(targetAngle + this.orbit * 0.39 - this.yaw) * alpha(15);
+      const origin = me.points.head.clone();
+      origin.y = mix(me.scale * 1.503, origin.y, still ? 0.12 : 0.41);
+      origin.addScaledVector(front(this.yaw), 0.088);
+      camera.position.copy(origin);
+      this.focus.lerp(other.points.sternum.clone().lerp(other.points.head, 0.21), alpha(16));
+      const focus = this.focus.clone().addScaledVector(right(this.yaw), this.orbit * 0.7);
+      focus.y += this.elevated * 0.6;
+      camera.lookAt(focus);
+      camera.near = 0.042;
+      camera.fov = clamp(73 / Math.min(camera.aspect / 1.43, 1.1), 63, 88);
+      return;
+    }
+    this.close = mix(this.close, close, alpha(still ? 10 : 15));
+    const mid = me.pos.clone().lerp(other.pos, 0.5);
+    const z = this.close;
+    mid.y = mix((me.scale + other.scale) * 0.422 + 0.04, 0.317, z);
+    const angle = targetAngle + mix(still ? 1.259 : 1.095, h?.under === me ? 0.938 : 2.039, z) + this.orbit;
+    const speed = still ? 2.46 : 4.03;
+    const error = delta(angle - this.yaw);
+    this.yaw += this.cut ? error : clamp(error * alpha(still ? 4.45 : 7.86), -dt * speed, dt * speed);
+    this.focus.lerp(mid, alpha(12));
+    const fov = still ? 39.5 : 38.3;
+    const vertical = 1.082 + 0.185 * Math.max(0, d.distance - 1) + 0.079 * clamp(Math.abs(error));
+    const horizontal = (d.distance * 0.5 + 0.696) / Math.max(0.37, camera.aspect);
+    const dist = Math.max(vertical, horizontal) / Math.tan((fov * Math.PI) / 360);
+    const aim = mix(dist, Math.max(2.04, 1.69 / camera.aspect), z);
+    this.range = mix(this.range, aim, alpha(7.9));
+    this.lens(this.yaw, this.focus, this.range, mix(1.58, 3.036, z) + this.elevated, fov);
+    if (this.shake > 0 && !still) camera.position.x += Math.sin(state.time * 157) * this.shake;
+    this.shake = Math.max(0, this.shake - dt * 0.27);
+  }
+
+  private shoot(state: SceneFrame, dt: number) {
+    const c = this.camera;
+    if (c.view?.enabled) c.clearViewOffset();
+    c.near = 0.054;
+    c.far = 148;
+    c.zoom = 1;
+    const compact = c.aspect < 1;
+    this.cut ||= this.previous !== state.shot;
+    this.previous = state.shot;
+    this.first = this.first && state.shot === 'duel';
+    const f = state.cast[0].fighter;
+    const sway = this.prefs.motion ? 0 : Math.sin(this.motionTime * 0.206);
+    switch (state.shot) {
+      case 'home':
+        this.lens(
+          0.827 + 0.032 * sway,
+          v(0, 0.879, 0),
+          compact ? 4.51 : 3.994 + 0.28 / Math.max(0.8, c.aspect),
+          1.37 + 0.04 * sway,
+          compact ? 43 : 34.5,
+          compact ? 0.038 : 0.233
+        );
+        break;
+      case 'book':
+        this.lens(0.515 + 0.047 * sway, v(0, 1.051, 0), 3.734, 1.46, 33.4, 0.189);
+        break;
+      case 'view': {
+        const z = state.zoom;
+        const low = ease(0, 0.49, z);
+        this.lens(
+          Math.PI + state.yaw,
+          v(0, mix(0.887, 1.588, low) * f.scale, -0.041),
+          mix(compact ? 3.062 : 3.32, 0.69, z) * f.scale,
+          mix(1.23, 1.62, low) * f.scale,
+          36,
+          compact ? 0 : 0.212
+        );
+        break;
+      }
+      case 'walk':
+      case 'quiet': {
+        const y = f.pos.z;
+        const target = v(0.11, 0.985, Math.min(1.014, y - 1.32));
+        this.lens(0.084 + this.orbit * 0.4, target, y + 2.422 - target.z, 2.154 + Math.max(0, y - 2) * 0.214, 49);
+        break;
+      }
+      case 'list':
+        this.lens(0, v(0, 0.147, clamp(f.pos.z - 1.74, -3.06, 0.53)), 4.675, 5.89, 47.5);
+        break;
+      case 'watch':
+      case 'duel':
+        this.fighting(state, dt);
+        break;
+    }
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+    this.cut = false;
+  }
+
+  render(state: SceneFrame, dt: number) {
+    if (!this.loaded || state.cast.length !== this.active.length) return;
+    this.adaptive(dt);
+    this.motionTime += dt;
+    const outside = this.onField;
+    if (outside)
+      this.outdoors!.update(dt, this.motionTime, this.camera, state.progress, this.quality, this.prefs.motion);
+    else {
+      this.shoot(state, dt);
+      this.hall.update(dt, this.motionTime, this.camera, this.quality, state.mood, state.duel?.reaction ?? 0);
+      this.desk.update(state.time, state.shot === 'list');
+    }
+    this.keyFrame++;
+    for (const [i, model] of this.active.entries()) {
+      const a = state.cast[i],
+        f = a.fighter;
+      const lifted = outside ? 4 : 0;
+      const close =
+        f.pos
+          .clone()
+          .add(v(0, 1, lifted))
+          .distanceTo(this.camera.position) < 1.342;
+      model.group.visible = !a.invisible && (!a.extra || !close || outside);
+      const sh = this.shadows[i];
+      sh.group.visible = model.group.visible;
+      if (!model.group.visible) continue;
+      if (!outside && a.extra && this.keyFrame % (this.quality ? 2 : 4) && dt > 0) continue;
+      model.showHead(!(this.first && i === 0));
+      model.update(f);
+      model.group.position.z += lifted;
+      sh.update(f, outside);
+    }
+    for (const [i, knife] of this.knives.entries()) {
+      const a = state.duel?.loose[i];
+      knife.visible = !!a;
+      if (!a) continue;
+      knife.position.copy(a.p);
+      knife.quaternion.setFromUnitVectors(bladeUp, a.axis);
+    }
+    this.renderer.render(outside ? this.outdoors!.scene : this.hallScene, this.camera);
+  }
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0b0d">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="googlebot" content="noindex, nofollow, noarchive">
+    <title>The Challenges</title>
+    <link rel="icon" href="%BASE_URL%mark.svg">
+    <style>
+      body { margin: 0; background: #090a0c; color: #f2eee5; }
+      #loader { position: fixed; inset: 0; display: grid; place-content: center; z-index: 10; padding: 9vw; text-align: center; background: radial-gradient(ellipse at 50% 40%, #26231e, #121316 40%, #07080a 80%); }
+      #loader > img { width: 74px; margin: 0 auto 15px; }
+      #loader > div { font: 15px 'Cinzel Variable', Georgia, serif; text-transform: uppercase; color: #e3c688; letter-spacing: .2em; }
+    </style>
+  </head>
+  <body data-screen="home">
+    <canvas id="vista" aria-label="The Challenges. Three-dimensional sparring hall."></canvas>
+    <div id="grade"></div>
+    <aside id="hud" hidden></aside>
+    <main id="screen"></main>
+    <div id="loader" role="status">
+      <img alt="" src="%BASE_URL%mark.svg">
+      <div>Basgiath War College</div>
+      <noscript>Turn on JavaScript and WebGL 2 to play.</noscript>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
