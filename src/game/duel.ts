@@ -184,6 +184,7 @@ export class Duel {
     const cost =
       move === 'rush' ? 0.195 : move === 'hook' ? 0.145 : move === 'feint' ? 0.042 : move === 'draw' ? 0.024 : 0.089;
     if (move !== 'stagger') f.fatigue = clamp(f.fatigue + cost);
+    if (f.guard > 0.04 && f.blendTime <= 0) fadeFrom(f, 0.074);
     f.guard = 0;
     f.reachBuffer = 0;
   }
@@ -320,6 +321,7 @@ export class Duel {
     if (slot == null) return;
     const held = f.drawn >= 0;
     const hilt = held ? heldBlade(f).base.clone() : f.form.hip.clone().addScaledVector(right(f.yaw), 0.18);
+    if (held && !this.grip) fadeFrom(f, 0.092);
     f.drawn = -1;
     f.blades.splice(f.blades.indexOf(slot), 1);
     const thrown = reason === 'throw';
@@ -631,7 +633,8 @@ export class Duel {
       this.reaction = 1;
       this.emit('fall', top);
       phase(h, 'pin');
-      h.weak = top.dodge;
+      const outside = (this.rules.seed + 17 * under.id + 7 * top.stats.takedowns) & 1 ? 1 : -1;
+      h.weak = h.counter || this.rules.drill || cpu ? top.dodge : outside;
       h.space = 0;
       if (this.final && top === this.you) this.finish(top, 'balance');
     } else if (h.phase === 'down' && h.age >= 0.662) {
@@ -707,7 +710,12 @@ export class Duel {
     }
     const apart = this.you.pos.clone().sub(this.rival.pos);
     const d = apart.length();
-    const clearance = 0.263 * (this.you.scale + this.rival.scale);
+    // Both shoulders come forward through a hook. Make space during the wind-up.
+    const lean = max(
+      this.you.move === 'hook' ? ease(0, 0.32, this.you.age) : 0,
+      this.rival.move === 'hook' ? ease(0, 0.32, this.rival.age) : 0
+    );
+    const clearance = (0.263 + lean * 0.097) * (this.you.scale + this.rival.scale);
     if (d < clearance) {
       apart.normalize().multiplyScalar((clearance - d) * 0.5);
       this.you.pos.add(apart).clampLength(0, 3.45);

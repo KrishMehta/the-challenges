@@ -26,7 +26,7 @@ export const habits = [
 const patterns: Intent[][] = [
   ['cut', 'cast', 'jab', 'tie'],
   ['jab', 'hook', 'tie', 'rush'],
-  ['bait', 'hook', 'cut', 'jab'],
+  ['bait', 'hook', 'cut', 'jab', 'tie'],
   ['tie', 'jab', 'tie', 'hook'],
   ['rush', 'rush', 'hook', 'tie'],
   ['read', 'jab', 'tie', 'cut'],
@@ -34,11 +34,11 @@ const patterns: Intent[][] = [
   ['hook', 'tie', 'jab', 'cut'],
   ['read', 'tie', 'bait', 'hook', 'tie'],
   ['rush', 'hook', 'cut', 'tie'],
-  ['jab', 'read', 'rush', 'hook'],
+  ['jab', 'read', 'rush', 'hook', 'tie'],
   ['rush', 'hook', 'rush', 'tie'],
-  ['bait', 'cut', 'cast', 'jab'],
+  ['bait', 'cut', 'cast', 'jab', 'tie'],
   ['jab', 'tie', 'tie', 'hook'],
-  ['jab', 'jab', 'hook']
+  ['jab', 'jab', 'hook', 'tie']
 ];
 const practice: Partial<Record<Exercise, Intent[]>> = {
   rush: ['rush'],
@@ -150,7 +150,12 @@ export class Opponent {
         if (h.age > this.delay * 0.67) input.x = this.foot;
       } else if (h.age > this.delay + 0.138 && !h.counter && this.exercise === 'fight') {
         input.x = -this.foot;
-        input.guard = d.rules.difficulty === 2 || d.final;
+        // A fresh opponent can frame against a walk-in grab. A clean
+        // counter, a heavy exchange or fatigue changes that response.
+        input.guard =
+          d.rules.difficulty === 2 ||
+          d.final ||
+          (d.rules.difficulty === 1 && d.rival.balance > 0.82 && d.rival.fatigue < 0.5);
       }
     }
     if (pin) {
@@ -227,6 +232,11 @@ export class Opponent {
       const lag = [0.522, 0.319, 0.145][level] + this.random() * 0.236 + 0.284 * f.fatigue;
       this.readyAt = Math.max(this.readyAt, t + (this.attackDelay || lag));
       this.attackDelay = 0;
+    }
+    if (spar && level > 0 && seen.blade && f.balance < 0.77 && f.sinceAction < 0.76) {
+      // Recover behind the forearms after a cut, then look for an exit.
+      a.guard = true;
+      return a;
     }
     if (this.afterFeint > t) f.open = Math.max(f.open, 0.052);
     const inRange = d0 < 1.202;

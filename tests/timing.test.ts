@@ -109,3 +109,37 @@ test('a landing carries the previous lean into the pin without a one-tick head s
   }
   assert.ok(landings > 1);
 });
+
+test('two hooks at point-blank range keep the heads clear while loading the shoulders', () => {
+  for (const [player, opponent] of [
+    [8, 11],
+    [0, 11],
+    [0, 6],
+    [8, 9],
+    [0, 1]
+  ]) {
+    for (const delay of [0, 5, 10, 15, 90]) {
+      const d = new Duel({ player, opponent });
+      for (let i = 0; i < 201; i++) {
+        const walk = { ...neutral(), y: i < 86 ? 1 : 0 };
+        d.tick({ ...walk, power: i === 98 }, { ...walk, power: i === 98 + delay });
+        assert.ok(d.you.points.head.distanceTo(d.rival.points.head) > 0.21);
+      }
+    }
+  }
+});
+
+test('lowering a guard and losing a drawn blade blend out of the previous hand position', () => {
+  for (const opponent of [6, 8, 12, 13]) {
+    const d = new Duel({ opponent, armed: true, lesson: opponent === 8 });
+    const brain = new Opponent(d);
+    for (let i = 0; i < 8 / step && !d.result; i++) {
+      d.tick({ ...neutral(), draw: i === 0, y: 1, strike: i >= 60 && i % 24 === 0 }, brain.decide(d));
+      for (const f of [d.you, d.rival]) {
+        for (const j of [0, 1]) {
+          assert.ok(f.points.hands[j].fist.distanceTo(f.previous.hands[j].fist) < 0.152);
+        }
+      }
+    }
+  }
+});
