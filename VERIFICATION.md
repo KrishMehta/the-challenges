@@ -12,7 +12,7 @@ node scripts/release-check.mjs
 ```
 
 - `npm run build:production` runs `npm test`, `npm run test:assets`, the TypeScript check and the Vite production build. The asset check validates the riders, joint weights, textures and hall. The packaging step limits the output to the game page and its assets.
-- The 30 tests cover the timing of a rush, early and late defence, misses, reversals, pins, escapes, disarms, throws, knockout landings, preparation, campaign outcomes and checkpoint validation. The belt test follows all three hilts through extraction on all three difficulties. The contact test checks the fist's forward travel after impact.
+- The 31 tests cover the timing of a rush, early and late defence, misses, reversals, pins, escapes, disarms, throws, knockout landings, preparation, campaign outcomes and checkpoint validation. The belt test follows all three hilts through extraction on all three difficulties. The contact test checks the fist's forward travel after impact.
 - [The roster check](scripts/check-roster.ts) runs all 121 ordered pairs twice, armed and unarmed. Three simulated players stand idle, repeat an advancing strike or use delayed defence and counters. On the fixed Rider seed, all 242 idle players lost, all 242 counter players won by submission and none of the repeated punches alone won. This establishes a path through the matchups on that seed. It does not measure player win rates.
 - [The release check](scripts/release-check.mjs) fetches each file anonymously, refuses redirects, checks MIME type, cache and crawler headers and compares SHA-256 digests to the build. The page, its slash variant, 143 assets and a second page load make 146 checks on the domain. The standalone destination needs 145.
 
@@ -26,6 +26,7 @@ node scripts/play-campaign.mjs --risk
 node scripts/play-campaign.mjs --drills
 node scripts/play-sparring.mjs
 node scripts/play-inputs.mjs
+node scripts/play-touch-campaign.mjs
 ```
 
 - The standard campaign yields during assessment, takes both friends' lessons, finds two lists, scouts two opponents, deliberately misses the third list and skips the fourth. It reloads a checkpoint, lets the substitute release a hold and escapes another. The script checks results, replay cancellation and return to training.
@@ -34,6 +35,7 @@ node scripts/play-inputs.mjs
 - `--video` saves a silent Playwright recording. `--sound` also requires `ffmpeg` and `ffprobe`. It mirrors the game's final stereo output in the test browser, then matches saved stills to the captured frames and combines the audio segments across page reloads. It never opens a microphone. The resulting `campaign.mp4`, `timing.json`, `run.json` and screenshots are in `showcase/clean/`, `showcase/risk/` or `showcase/drills/`. External runs add `live-` to the folder name.
 - [Sparring](scripts/play-sparring.mjs) checks both guard drills with the mouse, all eleven rider choices and portraits, camera controls, drawing, throwing, reset, six tap-outs, rematches, a mirror bout and storage isolation.
 - [Input checks](scripts/play-inputs.mjs) use an emulated standard gamepad and Chrome multitouch events. Both profiles win the rush drill, switch view, spend one dagger, yield and reset. The tests also disconnect a controller during play and break a pin with two thumbs.
+- The [touch campaign](scripts/play-touch-campaign.mjs) uses the on-screen controls from assessment to results. It turns the viewport, loses to Imogen, plays both recovery drills and deliberately misses the first list. It checks that lifting the stick over the next menu leaves the two choices intact. It then wins the first formal challenge, reloads a mistaken observation and lets the substitute take all three daggers before escaping. It opens free sparring and returns to the saved results.
 
 ## Performance
 

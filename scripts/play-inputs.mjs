@@ -72,7 +72,10 @@ async function play(touch) {
     throw Error('Unreachable by controller ' + name);
   };
   const ready = async () => {
-    await page.locator('#hud[data-kind=bout]:visible').waitFor();
+    await page.waitForFunction(() => {
+      const hud = document.querySelector('#hud');
+      return !hud.hidden && hud.dataset.kind === 'bout' && document.querySelector('#loader').hidden;
+    });
     const start = Date.now();
     return t => wait(t + start - Date.now());
   };
@@ -98,7 +101,7 @@ async function play(touch) {
     const right = await pointIfTouch('stick', 1),
       dodge = await pointIfTouch('evade'),
       grip = await pointIfTouch('clinch');
-    await till(touch ? 1495 : 1430);
+    await till(touch ? 1530 : 1510);
     if (touch) await fingers(right, dodge);
     else await pad([0], [1, 0, 0, 0]);
     if (touch) {
