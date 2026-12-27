@@ -106,6 +106,7 @@ export class Studio {
   private cut = true;
   private previous: Shot = 'home';
   private loaded = false;
+  private lobbyReady = false;
   private target = v();
   private shake = 0;
   private onField = false;
@@ -140,11 +141,11 @@ export class Studio {
       height = Math.round(h * scale);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.shadowMap.enabled = this.quality > 0;
     if (width === this.pixelWidth && height === this.pixelHeight) return;
     this.pixelWidth = width;
     this.pixelHeight = height;
     this.renderer.setSize(width, height, false);
-    this.renderer.shadowMap.enabled = this.quality > 0;
     this.measure.length = 0;
     this.since = 0;
   }
@@ -183,18 +184,17 @@ export class Studio {
       }));
   }
 
-  async use(state: SceneFrame) {
-    const serial = ++this.serial;
-    const outside = state.shot === 'outside';
+  private cast(state: SceneFrame, preview: boolean) {
     const wanted: string[] = [];
     const work = state.cast.map(({ fighter, extra }) => {
-      const base = fighter.id + '-' + (extra ? 'extra' : this.quality === 0 ? 'light' : 'hero');
+      const simple = !!extra || preview;
+      const base = fighter.id + '-' + (simple ? 'extra' : this.quality === 0 ? 'light' : 'hero');
       let key = base;
       while (wanted.includes(key)) key += '+';
       wanted.push(key);
       let pending = this.stock.get(key);
       if (!pending) {
-        pending = loadFighter(fighter.id, !!extra, this.quality === 0).catch(e => {
+        pending = loadFighter(fighter.id, simple, this.quality === 0).catch(e => {
           this.stock.delete(key);
           throw e;
         });
@@ -203,7 +203,15 @@ export class Studio {
       this.stock.set(key, pending);
       return pending;
     });
-    const [models] = await Promise.all([Promise.all(work), this.hall.ready, outside ? this.prepareOutside() : null]);
+    return { work: Promise.all(work), wanted };
+  }
+
+  async use(state: SceneFrame) {
+    const serial = ++this.serial;
+    const outside = state.shot === 'outside';
+    const preview = state.shot === 'home' && !this.lobbyReady;
+    const { work, wanted } = this.cast(state, preview);
+    const [models] = await Promise.all([work, this.hall.ready, outside ? this.prepareOutside() : null]);
     if (serial !== this.serial) return false;
     for (const a of this.active) a.group.removeFromParent();
     for (const k of this.stock.keys()) {
@@ -233,6 +241,29 @@ export class Studio {
     this.since = 0;
     this.measure.length = 0;
     this.render(state, 0);
+    if (preview) {
+      // Let the menu paint and accept input before fetching the close-up meshes.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (serial !== this.serial) return;
+          this.cast(state, false)
+            .work.then(heroes => {
+              this.lobbyReady = true;
+              if (serial !== this.serial) return;
+              for (const m of this.active) m.group.removeFromParent();
+              this.active = heroes;
+              for (const m of heroes) {
+                m.showHead(true);
+                scene.add(m.group);
+              }
+              performance.mark('riders-ready');
+            })
+            .catch(() => {
+              /* The playable preview stays up. The next scene can retry the files. */
+            });
+        })
+      );
+    }
     return true;
   }
 
