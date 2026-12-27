@@ -149,6 +149,8 @@ export class Duel {
     f.move = move;
     f.age = 0;
     f.hit = false;
+    f.hitTime = 0;
+    f.deflection = 0;
     f.locked = false;
     f.sinceAction = 0;
     f.aim = heading(f.pos, rival.pos);
@@ -503,6 +505,11 @@ export class Duel {
       g.freshGuard &&
       g.guardAge > 0 &&
       g.guardAge < 0.262 + (g === this.you && this.rules.drill ? 0.099 : 0);
+    // A blocked fist cannot finish its original arc through the guard.
+    // Anchor the follow-through to the point that actually made contact.
+    f.hitTime = f.age;
+    f.contactPoint.copy(f.points.hands[h].fist);
+    f.deflection = parry ? 1 : covered || hand ? 0.42 : 0;
     if (grabbing) {
       if (covered && parry && f.parry <= 0 && g.open <= 0) {
         f.open = 0.49;

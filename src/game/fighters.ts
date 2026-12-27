@@ -135,6 +135,8 @@ export function fighter(id: number, z: number, yaw: number, knives = 0) {
     reachBuffer: 0,
     chain: 0,
     hitTime: 0,
+    contactPoint: v(),
+    deflection: 0,
     sinceAction: 3,
     time: 0,
     form: null! as Form,

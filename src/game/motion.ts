@@ -102,8 +102,12 @@ export function standing(f: Fighter): Form {
   const footfall = sin(f.cycle);
   const inh = sin(time * (2.66 + 1.23 * f.fatigue) + f.id * 1.23);
   const breathe = inh * (0.005 + 0.008 * f.fatigue);
-  const windup = wave(0, w * 0.63, w * 0.91, w + reach * 0.64, t);
-  const extend = wave(w * 0.9, w + reach * 0.73, w + reach, w + reach + 0.29, t);
+  const impact = f.hitTime > 0 && f.hit;
+  const age = impact ? t - f.hitTime : 0;
+  const recover = ease(0.012, 0.226, age);
+  const travel = impact ? f.hitTime : t;
+  const windup = wave(0, w * 0.63, w * 0.91, w + reach * 0.64, travel) * (1 - recover);
+  const extend = wave(w * 0.9, w + reach * 0.73, w + reach, w + reach + 0.29, travel) * (1 - recover);
   const rush = f.move === 'rush';
   const straight = f.move === 'jab' || f.move === 'cross' || rush;
   const hook = f.move === 'hook';
@@ -232,6 +236,18 @@ export function standing(f: Fighter): Form {
         .applyQuaternion(pelvis)
         .add(hip);
       point.lerp(hand, wave(0, 0.164, 0.283, f.duration, t));
+    }
+    if (impact && heave && side === s && recover < 1) {
+      // The elbow folds as the body follows the hand. A late parry also
+      // pushes the wrist off the line that led to the contact.
+      const bounce = ease(0, 0.114, age);
+      const push = 0.018 * wave(0, 0.029, 0.031, 0.077, age) - 0.066 * bounce;
+      const held = f.contactPoint
+        .clone()
+        .addScaledVector(front(f.aim), push)
+        .addScaledVector(right(f.aim), side * f.deflection * 0.221 * bounce);
+      held.y += f.deflection * 0.062 * bounce;
+      point.lerp(held, 1 - recover);
     }
     if (rest) point.add(fingers.normalize().multiplyScalar(0.081 * scale));
     return { point, rotation, pole, curl };

@@ -143,3 +143,31 @@ test('lowering a guard and losing a drawn blade blend out of the previous hand p
     }
   }
 });
+
+test('a hit or deflection stops the fist at contact as the elbow folds', () => {
+  for (const opponent of [1, 6, 11, 12]) {
+    for (const brace of [false, true]) {
+      const d = new Duel({ opponent, armed: opponent === 12 });
+      const brain = new Opponent(d);
+      const r = d.rival;
+      let followed = 0;
+      for (let i = 0; i < 550 && followed < 18; i++) {
+        const guard =
+          brace &&
+          ((r.move === 'cross' && r.age > 0.138) ||
+            (r.move === 'rush' && r.age > 0.556) ||
+            (r.move === 'jab' && r.age > 0.065) ||
+            (r.move === 'hook' && r.age > 0.282));
+        d.tick({ ...neutral(), guard }, brain.decide(d));
+        if (!r.hitTime || !r.hit) continue;
+        const fist = r.points.hands[r.side > 0 ? 1 : 0].fist;
+        const toward = d.you.pos.clone().sub(r.pos).normalize();
+        const through = fist.clone().sub(r.contactPoint).dot(toward);
+        assert.ok(through < 0.032);
+        assert.ok(fist.distanceTo(d.you.points.head) > 0.16);
+        followed++;
+      }
+      assert.equal(followed, 18);
+    }
+  }
+});
