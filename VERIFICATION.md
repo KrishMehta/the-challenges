@@ -53,6 +53,22 @@ Reports under `showcase/measure/` contain the browser version, graphics renderer
 
 These measurements use a Mac with an Apple M5 Pro. Touch, CPU throttling and gamepad tests are emulations. Physical phone GPU, thermal behavior, mobile Safari audio, actual controller latency and speaker balance require hardware checks. The first-person camera is for standing combat. Two-person holds use an external camera. Collision uses posed landmarks and sweeps, so loose cloth and hair can still overlap in close contact.
 
+### Public Build on 27 December 2026
+
+These are individual fresh-profile runs on the public domain at `e49f1d7`. Chrome transferred about 3.2 MB by the interactive menu. The detailed fighters appeared at 1.86 s on desktop and 1.96 s on the unrestricted touch profile. Menu time starts at navigation. Frame times are from active sparring.
+
+| Profile | Menu | FPS | Median | 95th percentile | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chrome desktop | 1.02 s | 60.0 | 16.7 ms | 16.7 ms | 16.8 ms |
+| Chrome touch | 1.26 s | 59.9 | 16.7 ms | 16.7 ms | 33.3 ms |
+| Chrome touch at 8 Mbps | 3.87 s | 60.0 | 16.7 ms | 16.7 ms | 16.8 ms |
+| Chrome touch at 4× CPU slowdown | 1.39 s | 59.6 | 16.7 ms | 16.7 ms | 83.3 ms |
+| WebKit touch | 9.43 s | 61.0 | 17 ms | 19 ms | 31 ms |
+| WebKit touch repeat | 0.90 s | 61.0 | 17 ms | 19 ms | 26 ms |
+| Firefox desktop | 1.15 s | 119.8 | 8.3 ms | 9.8 ms | 25 ms |
+
+Opening the armed picker and starting a bout took another 1.40 s on desktop Chrome and 7.29 s on the limited connection. WebKit took 27.84 s for that transition on its slowest run and 2.14 s on repeat. Three additional WebKit starts reached the public menu in 0.63, 0.66 and 0.90 s. The initial delay remains unexplained. The CPU-limited Chrome run also showed a 600 ms interval in the menu and one 83 ms interval in a bout. The averages do not guarantee consistent pacing on a physical phone.
+
 ## Release Evidence
 
 [Deployment and rollback](deploy/README.md) describes both repositories. The original production release passed all 143 asset comparisons on the standalone origin and the public domain. The domain checks compared 48 routes including 41 static files, and the controlled desktop and phone captures retained all 42 homepage links. The Parapet, War Games and The Gauntlet loaded and paused using their own assets. Current release receipts stay beside the local captures under `showcase/`.
