@@ -255,7 +255,7 @@ async function run() {
   await release('w');
   await snap('lesson', 560);
   if (!risk) {
-    await tick(2140);
+    await tick(2470);
     await snap('stripped');
     await tick(3710);
     await snap('held');
