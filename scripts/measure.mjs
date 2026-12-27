@@ -6,6 +6,7 @@ import { serve } from './serve.mjs';
 const args = process.argv.slice(2);
 const external = args.find(a => a.startsWith('https://'));
 const engine = ['webkit', 'firefox', 'chromium'].find(name => args.includes('--' + name)) ?? 'chrome';
+const cpu = args.includes('--slow-cpu') ? 4 : 1;
 const driver = await import(process.env.PW_MODULE || 'playwright');
 const kind = engine === 'chrome' ? driver.chromium : driver[engine];
 const site = external ? { url: external } : await serve();
@@ -47,7 +48,15 @@ async function measure(browser, touch) {
     if (m.type() === 'error') errors.push(m.text().slice(0, 150));
   });
   const profile = touch ? 'touch-emulation' : 'desktop';
-  const name = 'showcase/measure/' + new URL(site.url).hostname + '-' + engine + '-' + profile;
+  const name =
+    'showcase/measure/' +
+    new URL(site.url).hostname +
+    '-' +
+    engine +
+    '-' +
+    profile +
+    (cpu > 1 ? '-cpu' + cpu : '') +
+    (args.includes('--limited') ? '-limited' : '');
   const click = a =>
     page
       .locator('[data-action="' + a + '"]:visible')
@@ -73,6 +82,10 @@ async function measure(browser, touch) {
     }
     requestAnimationFrame(frame);
   });
+  if (cpu > 1) {
+    const client = await context.newCDPSession(page);
+    await client.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  }
   if (args.includes('--limited')) {
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
@@ -113,11 +126,13 @@ async function measure(browser, touch) {
     });
     for (const k of ['ready', 'beforeSecondPaint', 'firstByte']) summary[k] = round(summary[k]);
     console.log(engine, profile, 'fresh context', JSON.stringify(summary));
-    await wait(3100);
+    await wait(cpu > 1 ? 6000 : 3100);
+    const start = Date.now();
     await click('free');
     await click('armed');
     await click('spar');
     await page.locator('#hud[data-kind="bout"]:visible').waitFor();
+    summary.menuToSpar = Date.now() - start;
     const pad = key => page.locator('[data-pad="' + key + '"]').tap();
     for (let round = 0; round < 2; round++) {
       if (round) {
@@ -156,6 +171,7 @@ async function measure(browser, touch) {
     const metrics = {
       url: site.url,
       measured: new Date().toISOString(),
+      cpuSlowdown: cpu,
       limited: args.includes('--limited'),
       engine,
       version: browser.version(),
@@ -167,10 +183,7 @@ async function measure(browser, touch) {
       backing,
       errors
     };
-    writeFileSync(
-      name + (metrics.limited ? '-limited' : '') + '.json',
-      JSON.stringify({ ...metrics, samples }, null, 2)
-    );
+    writeFileSync(name + '.json', JSON.stringify({ ...metrics, samples }, null, 2));
     assert.deepEqual(errors, []);
   } catch (e) {
     await page.screenshot({ path: name + '-failure.jpg', quality: 92, scale: 'css' }).catch(() => {});

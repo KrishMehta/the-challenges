@@ -207,6 +207,28 @@ export class Studio {
     return { work: Promise.all(work), wanted };
   }
 
+  // The first upload of the large leather and skin maps can stall the
+  // opening animation. Use the frames with the low-detail pair on screen.
+  private async warmRiders(models: Model[], serial: number) {
+    const maps = new Set<T.Texture>();
+    for (const model of models) {
+      model.group.traverse(part => {
+        if (!(part instanceof T.SkinnedMesh)) return;
+        const m = part.material as T.MeshStandardMaterial;
+        for (const texture of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) {
+          if (texture && texture.width >= 512) maps.add(texture);
+        }
+      });
+    }
+    for (const texture of maps) {
+      if (serial !== this.serial) return;
+      this.renderer.initTexture(texture);
+      await new Promise(requestAnimationFrame);
+    }
+    if (serial !== this.serial) return;
+    await Promise.all(models.map(m => this.renderer.compileAsync(m.group, this.camera, this.hallScene)));
+  }
+
   async use(state: SceneFrame) {
     const serial = ++this.serial;
     const outside = state.shot === 'outside';
@@ -248,9 +270,11 @@ export class Studio {
         requestAnimationFrame(() => {
           if (serial !== this.serial) return;
           this.cast(state, false)
-            .work.then(heroes => {
-              this.lobbyReady = true;
+            .work.then(async heroes => {
               if (serial !== this.serial) return;
+              await this.warmRiders(heroes, serial);
+              if (serial !== this.serial) return;
+              this.lobbyReady = true;
               for (const m of this.active) m.group.removeFromParent();
               this.active = heroes;
               for (const m of heroes) {
