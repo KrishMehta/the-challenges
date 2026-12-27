@@ -293,6 +293,7 @@ export class Controls {
     const mode = this.handlers.mode();
     const p = el?.dataset.pad;
     if (p && mode === 'play') {
+      if (el?.getAttribute('aria-disabled') === 'true') return;
       e.preventDefault();
       el!.setPointerCapture(e.pointerId);
       el!.classList.add('held');

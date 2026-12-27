@@ -1,5 +1,5 @@
 import { type Cause, type Difficulty, type Duel, type Rules } from './duel';
-import { absent, cadets, duelist, heavy, imogen, wrestler, xaden, type Fighter } from './fighters';
+import { absent, cadets, duelist, fighter, heavy, imogen, wrestler, xaden, type Fighter } from './fighters';
 import { clamp } from './frame';
 import type { Exercise } from './opponent';
 
@@ -208,6 +208,8 @@ export function pageName(c: Campaign) {
   return c.at === 'morning' ? cadets[pairing(c)].name : labels[c.at];
 }
 
+const statKeys = Object.keys(fighter(0, 0, 0).stats) as (keyof Fighter['stats'])[];
+
 export function readCampaign(raw: unknown): Campaign | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Campaign;
@@ -232,6 +234,8 @@ export function readCampaign(raw: unknown): Campaign | null {
     ['unread', 'found', 'missed', 'skipped'].includes(n.list) &&
     Array.isArray(n.spent) &&
     n.spent.length <= 2 &&
+    new Set(n.spent).size === n.spent.length &&
+    (n.list === 'found' || !n.spent.some(t => t === 'scout' || t === 'risk')) &&
     n.spent.every(t => ['risk', 'drill', 'recover', 'scout'].includes(t)) &&
     typeof n.studied === 'boolean' &&
     typeof n.trained === 'boolean' &&
@@ -246,14 +250,18 @@ export function readCampaign(raw: unknown): Campaign | null {
         cadets[a.opponent] &&
         okNight(a.night) &&
         a.stats &&
-        Object.values(a.stats).every(Number.isFinite) &&
+        typeof a.win === 'boolean' &&
+        (a.held === undefined || typeof a.held === 'boolean') &&
+        statKeys.every(k => number(a.stats[k])) &&
         Number.isFinite(a.seconds) &&
+        a.seconds >= 0 &&
         ['submission', 'yield', 'knockout', 'stoppage', 'escape', 'balance'].includes(a.cause)
     )
   )
     return null;
   const later = ['ward', 'rhiannon', 'sawyer', 'debrief', 'gate', 'done'].includes(c.at);
   if (c.history.length !== c.week + Number(later)) return null;
+  if (c.night.pending && c.at !== 'plan') return null;
   if (c.week === 0 && !['arrival', 'assessment', 'ward', 'rhiannon', 'sawyer'].includes(c.at)) return null;
   if (c.week > 0 && ['arrival', 'assessment', 'ward', 'rhiannon', 'sawyer'].includes(c.at)) return null;
   if (

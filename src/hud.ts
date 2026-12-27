@@ -89,6 +89,16 @@ export class HUD {
     if (s !== this.steel) {
       this.steel = s;
       const el = this.elements.get('steel')!;
+      for (const key of ['draw', 'toss', 'strike']) {
+        const control = this.root.querySelector<HTMLElement>('[data-pad="' + key + '"]');
+        if (!control) continue;
+        if (key === 'strike') control.textContent = r.drawn ? 'Cut' : 'Hit';
+        else {
+          const available = !!r.steel && (key === 'draw' ? !r.drawn : !!r.drawn);
+          control.classList.toggle('inactive', !available);
+          control.setAttribute('aria-disabled', String(!available));
+        }
+      }
       el.innerHTML =
         r.steel === undefined
           ? ''

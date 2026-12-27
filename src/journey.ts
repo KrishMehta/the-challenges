@@ -153,7 +153,9 @@ export function arrival(stage: Stage, c: Campaign): Setting {
       const steer = x > 1 ? a.left : x < -1 ? a.right : a.forward;
       const tip = called
         ? `${keycap(steer)} Step onto the gold crest`
-        : `${keycap(a.move)} Move · ${keycap(a.guard)} Guard`;
+        : device === 'touch'
+          ? `${keycap(a.move)} to move · Hold ${keycap(a.guard)}`
+          : `${keycap(a.move)} Move · ${keycap(a.guard)} Guard`;
       return {
         task: called ? 'Face ' + cadets[next.id].name : final ? 'Wait for your pairing' : 'Watch the exchange',
         note: final ? (called ? 'Break his balance or escape' : 'Third Wing · Ellis Vale') : 'No weapons · No killing',

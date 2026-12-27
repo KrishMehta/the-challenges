@@ -53,7 +53,7 @@ kbd {
 #hline { font-size: 1.09em; font-weight: 490; }
 .touch,.rotate { display: none; }
 [data-device=touch] .touch { display: block; }
-.touch { --key: clamp(43px,min(13.42dvh,7.05vw),75px); --right: max(2.67vw,env(safe-area-inset-right)); }
+#hud { --key: clamp(43px,min(13.42dvh,7.05vw),75px); --right: max(2.67vw,env(safe-area-inset-right)); }
 .press, .stick {
   position: absolute; display: grid; place-items: center; width: var(--key); aspect-ratio: 1;
   pointer-events: auto; border-radius: 50%; border: 1px solid #efd6a990;
@@ -65,6 +65,7 @@ kbd {
   position: absolute; right: var(--right); bottom: max(var(--foot),4dvh);
   width: calc(3.43 * var(--key)); height: calc(2.92 * var(--key));
 }
+.press.inactive { color: #eadac490; border-color: #efd6a93b; background: #08090b39; }
 .press.held { border-color: #fed191; background-color: #d49c41cc; color: #fff9e7; }
 .stick {
   left: max(var(--side),4.1vw); bottom: max(var(--foot),7.8dvh);
@@ -88,8 +89,16 @@ kbd {
 .yield { bottom: max(var(--foot),4dvh); left: calc(max(var(--side),4.1vw) + var(--key) * 2.48); width: calc(.9 * var(--key)); }
 .read { bottom: calc(1.35 * var(--key)); right: var(--right); }
 .creep { right: calc(var(--right) + var(--key) * 1.15); bottom: var(--key); }
-[data-device=touch] #hud[data-kind=bout] .hinstruct { width: 45%; bottom: max(5.4dvh,var(--foot)); }
-[data-device=touch] #hud[data-kind=bout] .caption { width: 43%; }
+[data-device=touch] #hud[data-kind=bout] {
+  --pad-inset: max(calc(var(--right) + var(--key) * 3.43),calc(max(var(--side),4.1vw) + var(--key) * 3.38));
+  --pad-center: calc(100% - var(--pad-inset) * 2 - 10px);
+}
+[data-device=touch] #hud[data-kind=bout] .hinstruct {
+  width: min(44%,var(--pad-center)); bottom: max(5.4dvh,var(--foot));
+}
+[data-device=touch] #hud[data-kind=bout] .caption {
+  width: min(43%,var(--pad-center)); bottom: calc(max(5.4dvh,var(--foot)) + 4.48em);
+}
 [data-device=touch] .sides { bottom: max(.76dvh,var(--foot)); font-size: .74em; }
 [data-device=touch] #hother { position: absolute; bottom: calc(6.43dvh + 2.42em); right: 0; }
 [data-device=touch] #hud[data-kind=bout] #hother { display: none; }

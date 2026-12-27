@@ -218,6 +218,16 @@ a.credit.selected { color: white; }
   .seats .toggle { flex-direction: row; gap: .65em; }
   .settings .setting { padding-block: .21em; }
 }
+@media (max-height: 410px) and (orientation:landscape) {
+  .picker { padding-block: max(2.2dvh,env(safe-area-inset-top)) max(1dvh,env(safe-area-inset-bottom)); }
+  .picker .content > small, .picker .ruling { display: none; }
+  .picker h2 { margin: 0 0 .32em; font-size: 1.43em; }
+  .picker .habit { line-height: 1.18; min-height: 1.15em; }
+  .picker .menu { display: inline-flex; width: 56%; }
+  .picker .sub { display: inline-flex; margin-top: 0; padding: .84em .3em; vertical-align: middle; }
+  .picker .menu button::before { width: 100%; }
+  .picker .menu button { min-height: 2.4em; }
+}
 @media (max-aspect-ratio: 1/1) {
   :root { --menu-w: 89vw; --left: 11.6vw; --edge-x: 6vw; --edge-y: max(2dvh,env(safe-area-inset-top)); }
   body { font-size: clamp(16px,2.3dvh,23px); }
