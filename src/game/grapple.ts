@@ -3,6 +3,7 @@ import type { Vector3 } from 'three';
 import { type Fighter, pose } from './fighters';
 import { blend, clamp, ease, fist, front, heading, mix, q, sides, spatial, v, wave, type Form } from './frame';
 import { standing, stepFeet } from './motion';
+import { beltHilt, sockets } from './weapons';
 
 export type Grip = {
   phase: 'tie' | 'cast' | 'pin' | 'rise' | 'down';
@@ -21,7 +22,7 @@ export type Grip = {
   weak: number;
   fromFloor: boolean;
   counter: boolean;
-  stripped: boolean;
+  beltSlot: number;
   escaped: boolean;
   bridged: boolean;
   entrySide: number;
@@ -59,7 +60,7 @@ export function lock(top: Fighter, under: Fighter, edge: number, counter: boolea
     roll: 0,
     weak: 1,
     fromFloor: false,
-    stripped: false,
+    beltSlot: -1,
     bridged: false,
     entrySide,
     freeTurn: entrySide === 0,
@@ -75,6 +76,7 @@ export function phase(h: Grip, next: Grip['phase']) {
     h.origin.copy(h.under.pos).addScaledVector(front(h.yaw), 0.516);
     h.origin.addScaledVector(front(h.yaw), Math.max(0, 1.392 - h.origin.distanceTo(h.top.pos)));
   }
+  h.top.beltPull = h.under.beltPull = 0;
   h.phase = next;
   h.age = 0;
   if (next === 'rise') {
@@ -140,6 +142,39 @@ function tie(h: Grip, attacker: boolean): Form {
     breath: 0.55,
     strain: 0.31
   };
+}
+
+// One arm controls the shoulder while the other closes over the hilt.
+// Keep the blade in its own scabbard until the fingers are in position.
+export const releaseTime = 0.45;
+function takeBlade(h: Grip) {
+  const { top, under, beltSlot: slot, age } = h;
+  if (slot < 0 || age >= 0.745) return;
+  const { dir, rot } = spatial(h.origin, h.yaw);
+  const reach = wave(0.018, 0.247, releaseTime, 0.731, age);
+  const pull = ease(0.256, releaseTime, age);
+  const crouch = wave(0.015, 0.231, 0.295, 0.683, age);
+  const garment = under.form;
+  garment.pelvis.slerp(rot(-0.097, Math.PI + 0.628, 0.025), reach * 0.93);
+  under.beltPull = under.blades[0] === slot ? pull * 0.267 : 0;
+  const body = top.form;
+  body.hip.addScaledVector(dir(-0.132, -0.099, -0.04), crouch);
+  body.chest.slerp(rot(-0.643, -0.215, 0.235), crouch);
+  body.spine.slerp(rot(-0.461, -0.117, 0.212), crouch);
+  body.neck.slerp(rot(-0.466, -0.196, 0.254), crouch);
+  body.head.slerp(rot(-0.528, -0.385, 0.045), crouch);
+  const hand = body.hands[0];
+  const follow = ease(releaseTime, 0.61, age);
+  const hilt = beltHilt(under, slot);
+  if (under.blades[0] !== slot)
+    hilt.addScaledVector(sockets[slot].axis.clone().applyQuaternion(garment.pelvis), -0.267);
+  hilt.addScaledVector(dir(-0.278, 0.142, 0.104), follow);
+  hand.point.lerp(hilt, reach);
+  hand.rotation.slerp(fist(-1, dir(0.34, -0.55, -0.83), dir(0.87, -0.16, 0.3)), reach);
+  hand.pole.lerp(dir(-1, -0.342, 0.48), reach);
+  hand.curl = mix(hand.curl, 0.134 + 0.871 * wave(0.194, 0.263, 0.421, 0.485, age), reach);
+  pose(top, body);
+  pose(under, garment);
 }
 
 // Pin in a shared mat frame. The top cadet kneels across the line of the
@@ -358,4 +393,5 @@ export function onMat(h: Grip) {
     f.pos.set(out.hip.x, 0, out.hip.z);
     pose(f, out);
   }
+  if (h.phase === 'tie') takeBlade(h);
 }

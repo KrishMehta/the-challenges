@@ -128,6 +128,7 @@ export function fighter(id: number, z: number, yaw: number, knives = 0) {
     capacity: knives,
     blades: Array.from({ length: knives }, (_, i) => i),
     drawn: -1,
+    beltPull: 0,
     cooldown: 0,
     parry: 0,
     slip: 0,

@@ -1,10 +1,25 @@
 import type { Vector3 } from 'three';
 
 import { attacks, fighter, neutral, pose, type Fighter, type Input, type Move, xaden } from './fighters';
-import { clamp, delta, ease, front, heading, mix, right, sides, step, sweep, turn, v, type Side } from './frame';
-import { lock, onMat, phase, reverse, riseTime, tapOnMat, type Grip } from './grapple';
+import {
+  clamp,
+  delta,
+  ease,
+  front,
+  ground,
+  heading,
+  mix,
+  right,
+  sides,
+  step,
+  sweep,
+  turn,
+  v,
+  type Side
+} from './frame';
+import { lock, onMat, phase, releaseTime, reverse, riseTime, tapOnMat, type Grip } from './grapple';
 import { fadeFrom, standing, stepFeet } from './motion';
-import { bladeLength, heldBlade } from './weapons';
+import { beltHilt, bladeLength, heldBlade, sockets } from './weapons';
 
 const { abs, max, min, sin, PI } = Math;
 export type Difficulty = 0 | 1 | 2;
@@ -71,6 +86,7 @@ export type Flying = {
   axis: Vector3;
   age: number;
   live: boolean;
+  settling: boolean;
   landed: boolean;
 };
 
@@ -320,7 +336,9 @@ export class Duel {
     const slot = f.drawn >= 0 ? f.drawn : f.blades[0];
     if (slot == null) return;
     const held = f.drawn >= 0;
-    const hilt = held ? heldBlade(f).base.clone() : f.form.hip.clone().addScaledVector(right(f.yaw), 0.18);
+    const hilt = held ? heldBlade(f).base.clone() : beltHilt(f, slot);
+    const axis = held ? heldBlade(f).axis : sockets[slot].axis.clone().applyQuaternion(f.form.pelvis);
+    f.beltPull = 0;
     if (held && !this.grip) fadeFrom(f, 0.092);
     f.drawn = -1;
     f.blades.splice(f.blades.indexOf(slot), 1);
@@ -338,7 +356,7 @@ export class Duel {
       velocity.normalize().multiplyScalar(11.6);
       velocity.y += 4.905 * duration;
     } else {
-      velocity = right(f.yaw).multiplyScalar(f === this.you ? -2.8 : 2.8);
+      velocity = right(f.yaw).multiplyScalar(2.8);
       velocity.y = 1.35;
     }
     this.loose.push({
@@ -346,9 +364,10 @@ export class Duel {
       slot,
       p: hilt,
       velocity,
-      axis: velocity.clone().normalize(),
+      axis: thrown ? velocity.clone().normalize() : axis,
       age: 0,
       live: thrown,
+      settling: false,
       landed: false
     });
     if (thrown) {
@@ -400,7 +419,8 @@ export class Duel {
     }
     if (target.drawn >= 0 && (counter || (f === this.rival && this.final))) {
       this.lose(target, 'strip', f);
-      this.grip.stripped = true;
+    } else if (this.final && f === this.rival && target.blades.length) {
+      this.grip.beltSlot = target.blades[0];
     }
     if (f.drawn >= 0) this.lose(f, 'strip', target);
   }
@@ -580,6 +600,22 @@ export class Duel {
     for (const a of this.loose) {
       if (a.landed) continue;
       const old = a.p.clone();
+      if (a.settling) {
+        // Pivot about the first point that touched the floor, then skid.
+        const tip = a.axis.y < 0;
+        if (tip) a.p.addScaledVector(a.axis, bladeLength);
+        const tilt = Math.asin(clamp(a.axis.y, -1, 1));
+        const theta = Math.sign(tilt) * max(0, abs(tilt) - 14.4 * step);
+        a.axis.setY(0);
+        if (a.axis.lengthSq() < 1e-9) a.axis.set(1, 0, 0);
+        a.axis.normalize().multiplyScalar(Math.cos(theta)).setY(Math.sin(theta));
+        if (tip) a.p.addScaledVector(a.axis, -bladeLength);
+        a.p.addScaledVector(a.velocity, step);
+        a.velocity.multiplyScalar(0.812);
+        a.p.y = ground(a.p) + 0.023 - min(0, bladeLength * a.axis.y);
+        a.landed = theta === 0 && a.velocity.lengthSq() < 0.0064;
+        continue;
+      }
       a.age += step;
       a.p.addScaledVector(a.velocity, step);
       a.velocity.y -= 9.81 * step;
@@ -614,13 +650,18 @@ export class Duel {
           a.velocity.copy(right(target.yaw)).multiplyScalar(2.33);
           a.velocity.y = 0.8;
         }
-      } else a.axis.set(Math.sin(a.age * 19), Math.cos(a.age * 19), 0.3).normalize();
-      if (a.p.y < 0.028 || a.p.length() > 4.08) {
-        a.landed = true;
+      } else {
+        const spin = v(a.velocity.z, 0, -a.velocity.x).normalize();
+        a.axis.applyAxisAngle(spin, step * 15.2);
+      }
+      // A miss can carry past the seam. Let gravity bring the dagger
+      // down instead of snapping it to the mat at the boundary.
+      const surface = ground(a.p) + 0.023 - min(0, bladeLength * a.axis.y);
+      if (a.p.y <= surface) {
+        a.settling = true;
         a.live = false;
-        a.p.y = 0.023;
-        a.axis.y = 0;
-        a.axis.normalize();
+        a.p.y = surface;
+        a.velocity.setY(0).multiplyScalar(0.269);
         this.emit('clatter', a.by, 0.54);
       }
     }
@@ -653,11 +694,10 @@ export class Duel {
       const resistance = 0.498 + out * 0.398 + (cpu ? novice : -novice) * 0.46;
       h.edge += step * (intent - resistance);
       if (h.age > 0.208) {
-        if (coach && under.blades.length && !h.stripped) {
-          this.lose(under, 'strip', top);
-          h.stripped = true;
-        }
-        if (h.edge >= 0.82 || (h.age > 1.16 && h.edge > 0.19 && effort)) {
+        if (
+          (h.edge >= 0.82 && (h.beltSlot < 0 || h.age > releaseTime + 0.065)) ||
+          (h.age > 1.16 && h.edge > 0.19 && effort)
+        ) {
           if (this.final && !cpu && h.counter) {
             this.emit('learned', top);
             this.finish(top, 'balance');
@@ -731,6 +771,9 @@ export class Duel {
       return;
     }
     onMat(h);
+    if (h.phase === 'tie' && h.beltSlot >= 0 && h.age >= releaseTime && h.age - step < releaseTime) {
+      this.lose(under, 'strip', top);
+    }
   }
 
   tick(p: Input, r: Input = neutral()) {

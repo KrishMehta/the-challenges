@@ -15,6 +15,16 @@ export const sockets = [
   rotation: new Quaternion().setFromUnitVectors(v(0, 1, 0), axis).multiply(q(0, i === 2 ? 0.1 : Math.PI / 2, 0))
 }));
 
+export function beltHilt(f: Fighter, index: number) {
+  const { point, axis } = sockets[index];
+  return point
+    .clone()
+    .multiplyScalar(f.scale)
+    .addScaledVector(axis, index === f.blades[0] ? -f.beltPull : 0)
+    .applyQuaternion(f.form.pelvis)
+    .add(f.form.hip);
+}
+
 export function heldBlade(f: Fighter) {
   const base = f.points.hands[1].fist;
   const fingers = v(0, -1, 0)

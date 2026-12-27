@@ -10,7 +10,7 @@ import { presets } from './pose';
 import { Rig } from './rig';
 import { cadets, type Fighter } from '../game/fighters';
 import { v } from '../game/frame';
-import { heldBlade, sockets } from '../game/weapons';
+import { beltHilt, heldBlade, sockets } from '../game/weapons';
 import { dagger, sheath } from './steel';
 
 const library = new Map<string, Promise<THREE.Group>>();
@@ -218,7 +218,9 @@ export async function loadFighter(id: number, background = false, light = false)
             .multiplyScalar(1 / f.scale);
           blade.quaternion.setFromUnitVectors(v(0, 1, 0), axis);
         } else {
-          blade.position.copy(scabbard.position);
+          if (f.beltPull && i === f.blades[0]) {
+            blade.position.copy(beltHilt(f, i)).sub(f.pos).multiplyScalar(1 / f.scale);
+          } else blade.position.copy(scabbard.position);
           blade.quaternion.copy(scabbard.quaternion);
         }
       }
