@@ -175,6 +175,7 @@ function travel(horizontal: number, vertical: number) {
 }
 
 export class Controls {
+  private pressedAction: HTMLElement | null = null;
   private held = new Map<string, Act>();
   private pressed = new Set<Act>();
   private prev = new Set<number>();
@@ -213,6 +214,9 @@ export class Controls {
     document.addEventListener('focusin', e => focusItem(target(e.target)));
     document.addEventListener('click', e => {
       const item = target(e.target);
+      // A touch released after the HUD disappears can click the new panel
+      // underneath. Keyboard and controller activations have zero detail.
+      if (e.detail > 0 && item !== this.pressedAction) return;
       if (item?.dataset.action && !item.matches(':disabled') && this.handlers.mode() !== 'busy') {
         this.handlers.unlock();
         this.handlers.act(item.dataset.action);
@@ -222,6 +226,7 @@ export class Controls {
   reset() {
     this.centerStick =
       this.centerStick || Math.hypot(this.padX, this.padY) > 0.47 || [12, 13, 14, 15].some(i => this.prev.has(i));
+    this.pressedAction = null;
     this.held.clear();
     this.pressed.clear();
     if (this.stick) this.stick.knob.style.transform = '';
@@ -291,6 +296,7 @@ export class Controls {
     this.handlers.unlock();
     this.deviceType(type);
     const mode = this.handlers.mode();
+    this.pressedAction = mode !== 'busy' && el?.dataset.action ? el : null;
     const p = el?.dataset.pad;
     if (p && mode === 'play') {
       if (el?.getAttribute('aria-disabled') === 'true') return;
