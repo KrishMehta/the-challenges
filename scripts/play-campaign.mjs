@@ -131,7 +131,9 @@ async function reload() {
   await page.reload();
   await visible('[data-action=continue]');
   await press('continue');
-  await page.locator('#loader').waitFor({ state: 'hidden' });
+  // A pending drill is live on the first frame after loading. A slow poll
+  // here can spend the entire sidestep window before the driver takes over.
+  await page.waitForFunction(() => document.querySelector('#loader').hidden);
   const after = await saved();
   assert.deepEqual(after, c);
   console.log('Restored checkpoint', c.at, 'week', c.week, c.night.spent);
