@@ -22,6 +22,7 @@ export type Grip = {
   counter: boolean;
   stripped: boolean;
   escaped: boolean;
+  bridged: boolean;
 };
 
 export function lock(top: Fighter, under: Fighter, edge: number, counter: boolean): Grip {
@@ -52,6 +53,7 @@ export function lock(top: Fighter, under: Fighter, edge: number, counter: boolea
     roll: 0,
     weak: 1,
     stripped: false,
+    bridged: false,
     escaped: false
   };
 }

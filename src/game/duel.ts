@@ -47,6 +47,7 @@ export type Beat =
   | 'cheer'
   | 'draw'
   | 'throw'
+  | 'clatter'
   | 'disarm'
   | 'bell'
   | 'miss'
@@ -83,8 +84,6 @@ export class Duel {
   time = 0;
   tapTime = 0;
   reaction = 0;
-  pauseHit = 0;
-  attempts = 0;
   previous = '';
   repeats = 0;
   constructor(options: Partial<Rules> = {}) {
@@ -122,6 +121,14 @@ export class Duel {
     const reach = f.parry > 0 || f.slip > 0 || rival.open > 0;
     const cpu = f === this.rival;
     const slow = (cpu ? [1.28, 1, 0.9][this.rules.difficulty] : 1) * (1 + 0.21 * f.fatigue);
+    const light = move === 'jab' || move === 'cross';
+    if (light && f.chain >= 2) {
+      // A long combination spends the base. The next hand comes from a
+      // neutral stance, with enough recovery for an active answer.
+      f.balance = clamp(f.balance - 0.178);
+      f.open = max(f.open, 0.278);
+    }
+    f.chain = light ? f.chain + 1 : 0;
     f.move = move;
     f.age = 0;
     f.hit = false;
@@ -145,6 +152,7 @@ export class Duel {
         throw: 0.334,
         stagger: 0
       }[move] * slow;
+    if (light) f.wind += clamp((f.chain - 2) * 0.083, 0, 0.28);
     f.active = move === 'rush' ? 0.339 : move === 'hook' ? 0.23 : move === 'reach' ? 0.185 : 0.167;
     f.duration =
       f.wind +
@@ -174,7 +182,7 @@ export class Duel {
     }
     const cost =
       move === 'rush' ? 0.195 : move === 'hook' ? 0.145 : move === 'feint' ? 0.042 : move === 'draw' ? 0.024 : 0.089;
-    f.fatigue = clamp(f.fatigue + cost);
+    if (move !== 'stagger') f.fatigue = clamp(f.fatigue + cost);
     f.guard = 0;
     f.reachBuffer = 0;
   }
@@ -193,12 +201,20 @@ export class Duel {
       f.locked = false;
       f.hit = false;
     }
-    if (input.clinch) f.reachBuffer = 0.227;
+    if (input.clinch) f.reachBuffer = 0.269;
+    if (f.move === 'ready' && f.age > 0.453) f.chain = 0;
     const rival = this.other(f);
     const counter = rival.open > 0 || f.slip > 0 || f.parry > 0;
     const free = f.move === 'ready';
     const cancel = (f.move === 'evade' && f.age > 0.244) || (f.move === 'feint' && f.age > 0.227);
-    const chain = attacks.has(f.move) && f.hit && f.age > f.wind + f.active * 0.98;
+    const chain =
+      attacks.has(f.move) &&
+      f.hit &&
+      f.open <= 0 &&
+      f.chain < 3 &&
+      f.fatigue < 0.73 &&
+      f.age > f.wind + f.active * 0.98;
+    if (input.hold && counter && f.move !== 'reach' && this.distance < 1.31) f.reachBuffer = 0.127;
     if (free || cancel || chain) {
       if (f.reachBuffer > 0 && (free || counter || chain)) {
         if (!free) fadeFrom(f, 0.082);
@@ -331,7 +347,7 @@ export class Duel {
     f.vel.copy(front(by.yaw)).multiplyScalar(power * 2.16);
     fadeFrom(f, 0.06);
     this.begin(f, 'stagger');
-    f.duration = 0.31 + 0.27 * power;
+    f.duration = 0.233 + 0.267 * power;
     f.impact = power * 0.21;
     this.reaction = 0.641;
     this.emit('punch', by, power);
@@ -509,8 +525,13 @@ export class Duel {
         });
         if (impact) {
           a.live = false;
-          if (target.guard > 0.387 || (this.final && target === this.rival)) {
+          if (
+            target.guard > 0.387 ||
+            (this.final && target === this.rival && target.move === 'ready' && target.balance > 0.45)
+          ) {
             this.emit('catch', target);
+            target.guard = 0.89;
+            target.parry = 0.391;
             target.stats.guarded++;
           } else if (!this.grip) {
             this.hurt(target, a.by, 0.803, false);
@@ -525,7 +546,7 @@ export class Duel {
         a.p.y = 0.023;
         a.axis.y = 0;
         a.axis.normalize();
-        this.emit('disarm', a.by, 0);
+        this.emit('clatter', a.by, 0.54);
       }
     }
   }
@@ -549,7 +570,7 @@ export class Duel {
       const out = abs(defender.x) * 0.69 + (defender.evade ? 0.19 : 0) + (defender.guard ? 0.23 : 0);
       h.space += step * max(0, out - 0.31) * 1.24;
       const intent = effort * (0.598 + base * 0.687 + strain) + max(0, h.edge) * 0.148;
-      const resistance = 0.498 + out * 0.398 + (cpu ? novice : -novice) * -0.46;
+      const resistance = 0.498 + out * 0.398 + (cpu ? novice : -novice) * 0.46;
       h.edge += step * (intent - resistance);
       if (h.age > 0.208) {
         if (coach && under.blades.length && !h.stripped) {
@@ -597,11 +618,14 @@ export class Duel {
       h.roll = mix(h.roll, h.lift * direction, step * 8);
       const escaping = max(0, defender.x * direction);
       const pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.12 * max(0, attacker.y) + strain : -0.66;
-      const push = (0.28 + 0.447 * escaping) * h.lift;
+      const push = (0.28 + (defender.guard ? 0.936 : 0.447) * escaping) * h.lift;
       const modifier = (cpu ? -1 : 1) * novice * 0.35;
       h.pressure = clamp(h.pressure + step * (pressure + modifier - 0.234 * push));
-      h.space = clamp(h.space + step * (push - pressure * 0.434 - (attacker.hold ? 0 : 0.31) + modifier * -0.44));
-      if (defender.evade && escaping > 0.42) h.space += 0.316;
+      h.space = clamp(h.space + step * (push - pressure * 0.434 - (attacker.hold ? 0 : -0.27) + modifier * -0.44));
+      if (defender.evade && escaping > 0.42 && h.age > 0.18 && !h.bridged) {
+        h.space += 0.352;
+        h.bridged = true;
+      }
       if (h.pressure >= 1 && h.age > 1.022 && !coach) {
         under.stats.taps++;
         this.finish(top, 'submission');
