@@ -73,6 +73,7 @@ type Handlers = {
   act: (what: string) => void;
   look: (x: number, y: number) => void;
   zoom: (amount: number) => void;
+  point: (x: number, y: number) => void;
   input: (device: Device) => void;
   unlock: () => void;
 };
@@ -190,7 +191,7 @@ export class Controls {
   private stick?: { id: number; x: number; y: number; r: number; knob: HTMLElement };
   private touchX = 0;
   private touchY = 0;
-  private drag?: { id: number; x: number; y: number };
+  private drag?: { id: number; x: number; y: number; travel: number };
   device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard';
 
   constructor(private handlers: Handlers) {
@@ -264,10 +265,10 @@ export class Controls {
       return;
     }
     if (mode === 'review') {
-      const reviewKey: Record<string, string> = { Space: 'toggle', Comma: 'earlier', Period: 'later' };
+      const reviewKey: Record<string, string> = { Space: 'toggle', Comma: 'earlier', Period: 'later', KeyC: 'feature' };
       if (reviewKey[e.code]) {
         e.preventDefault();
-        if (!e.repeat || e.code !== 'Space') this.handlers.act(reviewKey[e.code]);
+        if (!e.repeat || e.code === 'Comma' || e.code === 'Period') this.handlers.act(reviewKey[e.code]);
         return;
       }
     }
@@ -332,7 +333,7 @@ export class Controls {
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       if (canOrbit(mode) || type === 'touch' || e.button === 1 || e.altKey)
-        this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 };
       else this.press(e.button === 2 ? 'guard' : 'strike', 'p' + e.pointerId);
     }
   }
@@ -354,6 +355,7 @@ export class Controls {
     }
     const drag = this.drag;
     if (drag?.id === e.pointerId) {
+      drag.travel += Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
       const x = (e.clientX - drag.x) / innerHeight,
         y = (e.clientY - drag.y) / innerHeight;
       this.handlers.look(x * 4.64, y * 2.18);
@@ -370,7 +372,12 @@ export class Controls {
       this.stick = undefined;
       this.touchX = this.touchY = 0;
     }
-    if (this.drag?.id === e.pointerId) this.drag = undefined;
+    if (this.drag?.id === e.pointerId) {
+      const tap = this.drag.travel + Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) < 8;
+      this.drag = undefined;
+      if (tap && e.type === 'pointerup' && this.handlers.mode() === 'review')
+        this.handlers.point(e.clientX / innerWidth, e.clientY / innerHeight);
+    }
   }
   poll(dt: number) {
     const pads = navigator.getGamepads?.();
@@ -429,6 +436,7 @@ export class Controls {
       else if (mode === 'review') {
         if (edge(2)) this.handlers.act('speed');
         if (edge(3)) this.handlers.act('center');
+        if (edge(11)) this.handlers.act('feature');
         if (edge(4) || edge(5)) this.handlers.act(edge(4) ? 'before' : 'after');
       }
     }

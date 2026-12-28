@@ -1,6 +1,7 @@
 import { crest } from './emblem';
 
 export const etched = {
+  camera: '<path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="5"/>',
   sound: '<path d="M4 10h5l6-5v18l-6-5H4zM19 9q5 5 0 10M22 5q10 9 0 18"/>',
   muted: '<path d="M4 10h5l6-5v18l-6-5H4zM20 11l6 6m0-6-6 6"/>',
   expand: '<path d="M4 11V4h7M17 4h7v7M24 17v7h-7M11 24H4v-7"/>',

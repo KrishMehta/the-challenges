@@ -151,6 +151,29 @@ async function play(touch) {
     }
     await wait(180);
     await shot('review');
+    const position = await bar.inputValue();
+    const subject = page.locator('#subject');
+    if (touch) {
+      await page.touchscreen.tap(456, 195);
+      assert.match(await subject.textContent(), /hand/);
+    } else {
+      await press(11);
+      assert.match(await subject.textContent(), /head/);
+      await press(11);
+      assert.match(await subject.textContent(), /left hand/);
+    }
+    await wait(160);
+    assert.equal(await bar.inputValue(), position);
+    await shot('subject');
+    if (touch) {
+      const pending = page.waitForEvent('download');
+      await choose('capture');
+      const file = await pending;
+      assert.equal(file.suggestedFilename(), 'the-challenges-' + position + '.png');
+      await file.saveAs(out + '/touch-subject.png');
+      await choose('center');
+    } else await press(3);
+    assert.equal(await subject.textContent(), '');
     if (touch) await choose('back');
     else await press(1);
     await screen('result');

@@ -10,7 +10,7 @@ import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
 import { Detail } from './world/detail';
-import { clearance } from './world/framing';
+import { clearance, target, type Subject } from './world/framing';
 import { impacts } from './world/impact';
 import { createLens } from './world/lens';
 
@@ -42,6 +42,7 @@ export type SceneFrame = {
   week?: number;
   speed?: number;
   seek?: boolean;
+  subject?: Subject;
   zoom: number;
   progress: number;
   yaw: number;
@@ -357,7 +358,10 @@ export class Studio {
     this.yaw += this.cut ? error : clamp(error * alpha(still ? 4.45 : 7.86), -dt * speed, dt * speed);
     this.focus.lerp(mid, alpha(12));
     const fov = still ? 39.5 : 38.3;
-    const vertical = 1.024 + 0.167 * Math.max(0, d.distance - 1) + 0.079 * clamp(Math.abs(error));
+    const vertical =
+      1.024 +
+      0.167 * Math.max(0, d.distance - 1) +
+      (state.shot === 'review' && this.cut ? 0 : 0.079 * clamp(Math.abs(error)));
     const horizontal = (d.distance * 0.5 + 0.696) / Math.max(0.37, camera.aspect);
     const dist = Math.max(vertical, horizontal) / Math.tan((fov * Math.PI) / 360);
     const gettingUp = h?.phase === 'rise' && h.fromFloor ? Math.sin(Math.PI * clamp(h.age / riseTime(h))) : 0;
@@ -385,7 +389,11 @@ export class Studio {
       if (tall) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.277, innerWidth, innerHeight);
       else camera.setViewOffset(innerWidth, innerHeight, -0.233 * innerWidth, 0, innerWidth, innerHeight);
     } else if (review) {
-      camera.zoom = 1 + 1.69 * state.zoom;
+      if (state.subject) {
+        const blend = ease(0, 0.42, state.zoom);
+        camera.lookAt(this.focus.clone().lerp(target(d, state.subject), blend));
+      }
+      camera.zoom = 1 + (state.subject ? 2.42 : 1.69) * state.zoom;
       camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.035, innerWidth, innerHeight);
     } else if (raised > 0.001) {
       camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * raised, innerWidth, innerHeight);

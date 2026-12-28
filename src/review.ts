@@ -1,8 +1,13 @@
+import type { PerspectiveCamera } from 'three';
+
 import type { Exchange } from './game/exchange';
+import { first } from './game/fighters';
 import { step } from './game/frame';
 import { icon } from './glyphs';
 import type { Bout } from './mat';
 import type { Setting } from './stage';
+import type { Studio } from './studio';
+import { nextSubject, pickSubject, type Subject } from './world/framing';
 
 const rates = [0.5, 0.25, 1];
 
@@ -46,8 +51,11 @@ export class Review {
     return `
       <header class="review-title">
         <button data-action="back">${icon('back')}Result</button>
-        <small id="review-cue">Last exchange</small>
-        <button data-action="center">${icon('aim')}Reset view</button>
+        <div class="review-label"><small id="review-cue">Last exchange</small><output id="subject"></output></div>
+        <div class="review-tools">
+          <button data-action="capture" aria-label="Save frame" title="Save frame as a PNG">${icon('camera')}<span>Save frame</span></button>
+          <button data-action="center" aria-label="Reset view" title="Reset view">${icon('aim')}<span>Reset view</span></button>
+        </div>
       </header>
       <nav class="review-bar" aria-label="Last exchange">
         <button data-action="toggle"></button>
@@ -59,10 +67,47 @@ export class Review {
         <button data-action="speed" title="Playback speed"></button>
       </nav>
       <p class="review-guide">
-        <span>Drag or Q / E to turn · Scroll to zoom · Space to play or pause</span>
-        <span>Drag across to turn · Drag up to zoom</span>
-        <span>Right stick to turn or zoom · LB / RB to seek · X for speed · B to return</span>
+        <span>Click a rider to focus · Drag to turn · Scroll to zoom · Space to pause · , / . to step</span>
+        <span>Tap a rider to focus · Drag across to turn · Drag up to zoom</span>
+        <span>Right stick to turn or zoom · Click to focus · LB / RB to seek · X for speed · B to return</span>
       </p>`;
+  }
+
+  point(camera: PerspectiveCamera, x: number, y: number) {
+    const subject = pickSubject(camera, this.exchange.view, x, y, innerHeight);
+    if (subject || this.setting.frame.subject) this.focus(subject);
+  }
+
+  private focus(subject?: Subject) {
+    const frame = this.setting.frame;
+    frame.subject = subject;
+    frame.zoom = subject ? Math.max(frame.zoom, 0.61) : 0;
+    document.getElementById('subject')!.textContent = subject
+      ? first(this.exchange.view[subject.rider].id) + ' · ' + subject.part
+      : '';
+    this.running = false;
+    this.controls();
+  }
+
+  capture(studio: Studio) {
+    this.running = false;
+    this.controls();
+    // Read immediately after rendering. The live context can keep discarding
+    // its drawing buffer and the HTML controls never enter the image.
+    const button = document.querySelector<HTMLButtonElement>('[data-action="capture"]')!;
+    const tick = Math.round(this.cursor);
+    studio.render(this.setting.frame, 0);
+    studio.renderer.domElement.toBlob(blob => {
+      if (!blob) {
+        button.textContent = 'Save failed';
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'the-challenges-' + tick + '.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
   }
 
   bind() {
@@ -82,8 +127,12 @@ export class Review {
       this.speed = (this.speed + 1) % rates.length;
     } else if (key === 'center') {
       const frame = this.setting.frame;
+      frame.subject = undefined;
+      document.getElementById('subject')!.textContent = '';
       frame.zoom = frame.yaw = 0;
       frame.seek = true;
+    } else if (key === 'feature') {
+      this.focus(nextSubject(this.setting.frame.subject));
     } else if (key === 'before' || key === 'after') {
       this.running = false;
       const tick = Math.round(this.cursor);

@@ -29,6 +29,10 @@ class Challenges extends Stage {
   private backPage = 'home';
   private seat: ui.Seat = 'player';
 
+  point(x: number, y: number) {
+    if (this.page === 'review') this.review?.point(this.studio.camera, x, y);
+  }
+
   constructor() {
     super();
     document.getElementById('screen')!.addEventListener('preview', e => {
@@ -91,6 +95,7 @@ class Challenges extends Stage {
     const page = this.page;
     if (page !== 'play') this.audio.play('select');
     if (page === 'review' && this.review && this.bout) {
+      if (key === 'capture') return this.review.capture(this.studio);
       if (key !== 'back') return this.review.act(key);
       const bout = this.bout;
       this.review = undefined;

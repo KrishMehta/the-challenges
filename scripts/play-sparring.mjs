@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
@@ -80,7 +80,30 @@ async function lesson(name, time) {
     await mouse.up();
     await mouse.wheel(0, -120);
     await snap('exchange');
+    const position = await slider.inputValue();
+    await mouse.click(583, 105);
+    assert.match(await page.locator('#subject').textContent(), /Violet · head/);
+    await snap('face');
+    const pending = page.waitForEvent('download');
+    await click('capture');
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), 'the-challenges-' + position + '.png');
+    await file.saveAs(out + '/face.png');
+    const image = readFileSync(out + '/face.png');
+    assert.equal(image.toString('ascii', 1, 4), 'PNG');
+    assert.ok(image.length > 60000);
+    const [width, height] = await page.locator('canvas').evaluate(c => [c.width, c.height]);
+    assert.equal(image.readUInt32BE(16), width);
+    assert.equal(image.readUInt32BE(20), height);
+    await key.press('c');
+    assert.match(await page.locator('#subject').textContent(), /left hand/);
+    await key.press('Period');
+    await key.press('Comma');
+    assert.equal(await slider.inputValue(), position);
+    await snap('hand');
     await click('center');
+    assert.equal(await page.locator('#subject').textContent(), '');
+    log('Tracked the face and hand through a rewind. Saved a clean ' + width + ' × ' + height + ' frame.');
     await click('speed');
     await click('speed');
     await key.press('r');

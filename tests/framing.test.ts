@@ -6,8 +6,34 @@ import { Duel } from '../src/game/duel';
 import { neutral } from '../src/game/fighters';
 import { v } from '../src/game/frame';
 import { heldBlade } from '../src/game/weapons';
-import { clearance } from '../src/world/framing';
+import { clearance, nextSubject, pickSubject, target } from '../src/world/framing';
 import { impacts } from '../src/world/impact';
+
+test('picking the moving hand uses the projected pose and rotates through both riders', () => {
+  const d = new Duel({ armed: true });
+  const camera = new PerspectiveCamera(38.3, 1.6, 0.05, 150);
+  camera.position.set(2.75, 1.6, 1.41);
+  camera.lookAt(0, 0.86, 0);
+  camera.setViewOffset(1440, 900, 0, 31.5, 1440, 900);
+  camera.updateMatrixWorld();
+  const hand = { rider: 'you', part: 'right hand' } as const;
+  const begin = target(d, hand).clone();
+  for (let tick = 0; tick < 80; tick++) {
+    d.tick({ ...neutral(), draw: tick === 0 }, neutral());
+    const p = target(d, hand).clone().project(camera);
+    assert.deepEqual(pickSubject(camera, d, (p.x + 1) * 0.5, (1 - p.y) * 0.5, 900), hand);
+  }
+  assert.ok(target(d, hand).distanceTo(begin) > 0.08);
+  assert.equal(pickSubject(camera, d, 0, 0, 900), undefined);
+  const parts = new Set<string>();
+  let part = nextSubject();
+  while (part && parts.size < 16) {
+    assert(!parts.has(JSON.stringify(part)));
+    parts.add(JSON.stringify(part));
+    part = nextSubject(part);
+  }
+  assert.equal(parts.size, 14);
+});
 
 test('the orbit fits both poses from a rush to a pin and keeps drawn blades in view', () => {
   for (const armed of [false, true]) {

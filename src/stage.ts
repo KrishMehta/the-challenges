@@ -79,6 +79,7 @@ export abstract class Stage {
   constructor() {
     this.input = new Controls({
       mode: () => this.mode(),
+      point: (x, y) => this.point(x, y),
       act: key => this.act(key),
       look: (dx, dy) => {
         if ((this.page === 'picker' || this.page === 'review') && this.state) this.state.frame.yaw += dx;
@@ -120,6 +121,7 @@ export abstract class Stage {
   }
 
   abstract act(key: string): void;
+  abstract point(x: number, y: number): void;
   abstract device(device: Device): void;
 
   mode(): Mode {
