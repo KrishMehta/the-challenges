@@ -9,6 +9,7 @@ import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
+import { createLens } from './world/lens';
 import { desk } from './world/ledger';
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
@@ -34,6 +35,7 @@ const graphics = ['low', 'medium', 'high'];
 
 export class Studio {
   readonly renderer: T.WebGLRenderer;
+  private optics?: ReturnType<typeof createLens>;
   readonly hallScene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(38, 1, 0.045, 135);
   private hall = createHall(this.hallScene);
@@ -80,6 +82,7 @@ export class Studio {
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.optics = createLens(this.renderer);
     this.hallScene.add(this.desk.group, ...this.knives);
     this.resize();
   }
@@ -99,6 +102,7 @@ export class Studio {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.shadowMap.enabled = this.quality > 0;
+    this.optics?.resize(width, height, this.quality);
     if (width === this.pixelWidth && height === this.pixelHeight) return;
     this.pixelWidth = width;
     this.pixelHeight = height;
@@ -182,7 +186,10 @@ export class Studio {
       await new Promise(requestAnimationFrame);
     }
     if (serial !== this.serial) return;
-    await Promise.all(models.map(m => this.renderer.compileAsync(m.group, this.camera, this.hallScene)));
+    if (this.optics && this.quality) this.renderer.setRenderTarget(this.optics.frame);
+    const compiled = models.map(m => this.renderer.compileAsync(m.group, this.camera, this.hallScene));
+    this.renderer.setRenderTarget(null);
+    await Promise.all(compiled);
   }
 
   async use(state: SceneFrame) {
@@ -437,6 +444,7 @@ export class Studio {
       knife.quaternion.setFromUnitVectors(bladeUp, a.axis);
     }
     this.shadows.finish(state.duel?.loose);
-    this.renderer.render(outside ? this.outdoors!.scene : this.hallScene, this.camera);
+    if (this.optics && this.quality && !outside) this.optics.render(this.hallScene, this.camera, state, this.first);
+    else this.renderer.render(outside ? this.outdoors!.scene : this.hallScene, this.camera);
   }
 }

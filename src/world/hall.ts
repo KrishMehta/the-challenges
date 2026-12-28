@@ -9,7 +9,7 @@ import { vista } from './hall/vista';
 export type HallMood = 'day' | 'night' | 'quiet';
 
 function daylight(scene: T.Scene) {
-  const sun = new T.DirectionalLight(0xffdaa1, 4.37);
+  const sun = new T.DirectionalLight(0xffdaa9, 6.15);
   sun.name = 'Daylight through the south wall';
   sun.position.set(0.565, 0.395, -1).multiplyScalar(17.9);
   sun.castShadow = true;
@@ -18,23 +18,29 @@ function daylight(scene: T.Scene) {
   shadow.camera.updateProjectionMatrix();
   shadow.bias = -0.000095;
   shadow.normalBias = 0.006;
-  shadow.radius = 1.35;
-  const fill = new T.DirectionalLight(0xdce8ff, 1.82);
-  fill.position.set(-0.68, 0.41, 0.97);
-  const bounce = new T.HemisphereLight(0xe2eeff, 0xb99279, 1.58);
-  const fog = new T.FogExp2(0xb09f84, 0.019);
+  shadow.radius = 1.72;
+  // The high left lancets put a cool edge on dark sleeves when the
+  // opponent is standing between the player and the open doors.
+  const edge = new T.DirectionalLight(0xadceff, 1.28);
+  edge.position.set(-1.12, 0.36, -0.68);
+  const fill = new T.DirectionalLight(0xd6e6ff, 1.72);
+  fill.position.set(-0.55, 0.43, 1.08);
+  const bounce = new T.HemisphereLight(0xd4e5ff, 0xba8a71, 1.38);
+  const fog = new T.FogExp2(0x8795ac, 0.016);
   scene.background = new T.Color(0xece1cf);
   scene.fog = fog;
-  scene.add(sun, sun.target, fill, bounce);
+  scene.add(sun, sun.target, fill, edge, bounce);
   const day = {
-    sun: new T.Color(0xffdaa1),
-    fill: new T.Color(0xdce8ff),
-    fog: new T.Color(0xb09f84)
+    sun: new T.Color(0xffdaa9),
+    fill: new T.Color(0xd6e6ff),
+    edge: new T.Color(0xadceff),
+    fog: new T.Color(0x8795ac)
   };
   const dusk = {
-    sun: new T.Color(0x8dbbff),
-    fill: new T.Color(0xffbe78),
-    fog: new T.Color(0x393b4a)
+    sun: new T.Color(0x8ebeff),
+    fill: new T.Color(0xffc892),
+    edge: new T.Color(0x9cbafb),
+    fog: new T.Color(0x313856)
   };
   return (q: number, k: number) => {
     const side = q < 1 ? 768 : q < 2 ? 1280 : 2048;
@@ -44,10 +50,12 @@ function daylight(scene: T.Scene) {
       shadow.map = null;
     }
     sun.color.copy(day.sun).lerp(dusk.sun, k);
-    sun.intensity = 4.83 - k * 1.55;
+    sun.intensity = 6.15 - k * 2.53;
+    edge.color.copy(day.edge).lerp(dusk.edge, k);
+    edge.intensity = 1.15 - k * 0.24;
     fill.color.copy(day.fill).lerp(dusk.fill, k);
-    fill.intensity = 1.82 + k * 0.48;
-    bounce.intensity = 1.78 - k * 0.85;
+    fill.intensity = 1.62 + k * 1.19;
+    bounce.intensity = 1.43 - k * 0.43;
     fog.color.copy(day.fog).lerp(dusk.fog, k);
   };
 }

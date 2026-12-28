@@ -26,7 +26,7 @@ export function sunlight(night: T.IUniform<number>) {
       const cap = Math.min(outer, posts, lintel, inner, lights, crown, wheel, petal, side);
       const low = x > 2 ? smooth(y, 0.92, 1.09) : 1;
       const transmission = 0.55 + 0.45 * smooth(-x, -4, -1);
-      mask[row * w + col] = Math.round(255 * smooth(cap, -0.21, 0.16) * low * transmission);
+      mask[row * w + col] = Math.round(255 * smooth(cap, -0.136, 0.122) * low * transmission);
     }
   const openings = new T.DataTexture(mask, w, h, T.RedFormat);
   openings.wrapS = T.RepeatWrapping;
@@ -57,15 +57,15 @@ export const air = /* glsl */ `
     if(dist < 3.4) return colour;
     vec3 dir = ray / dist;
     float facing = max(0., dot(dir, normalize(vec3(.565,.395,-1.))));
-    float nearView = smoothstep(3.4,12.,dist);
+    float nearView = smoothstep(3.4,13.5,dist);
     float fade = 1.-exp(-.045*(dist-3.4));
     float gray = dot(colour,vec3(.25,.63,.12));
-    colour = mix(colour, vec3(gray), .29*nearView);
-    vec3 base = mix(vec3(.104,.081,.067),vec3(.013,.016,.025),night);
-    vec3 glow = mix(vec3(1.,.695,.375),vec3(.135,.26,.55),night);
+    colour = mix(colour, vec3(gray), .19*nearView);
+    vec3 base = mix(vec3(.036,.054,.085),vec3(.009,.016,.032),night);
+    vec3 glow = mix(vec3(1.,.651,.292),vec3(.124,.246,.52),night);
     float scatter = 0.;
-    float strength = .33 + 1.04*facing*facing + 2.44*pow(facing,18.);
-    if(detail > .5 && night < .98) {
+    float strength = .13 + 1.23*facing*facing + 2.69*pow(facing,12.);
+    if(detail > .5) {
       float end = min(dist, 22.);
       float rand = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
       vec2 loc = aperture(cameraPosition);
@@ -74,16 +74,22 @@ export const air = /* glsl */ `
       loc += stepRay * (.31 + .38*rand);
       for(int i=0; i<14; i++) {
         float trans = textureLod(openings,loc,lod).r;
-        scatter += trans * (.71*trans+.29);
+        scatter += trans * (1.56*trans-.56*trans*trans);
         loc += stepRay;
       }
       float dust = .84 + .16*sin(.69*p.x + .32*p.y + .15*airTime);
-      scatter *= (.0087/14.) * dust * end * smoothstep(3.4,9.,dist);
+      scatter *= (.0094/14.) * dust * end * smoothstep(3.4,9.,dist);
     } else {
-      scatter = .035 * nearView;
+      scatter = .028 * nearView;
     }
-    colour = mix(colour,base,fade*.7);
-    return colour + glow * (scatter * strength + .024 * fade * facing);
+    // Blue light from the valley fills the spaces between lit columns.
+    // A sheet of suspended chalk catches more light near the doors.
+    float crossLight = daylight(p + vec3(.0,.07,.0));
+    float door = smoothstep(1.8,17.9,-p.z);
+    float lift = .019 * door * nearView * (.11 + .89 * crossLight);
+    base += mix(vec3(.52,.72,1.),vec3(.21,.38,.77),night) * lift;
+    colour = mix(colour,base,fade*.72);
+    return colour + glow * (scatter * strength + (.014 * fade + lift) * facing);
   }
 `;
 
@@ -116,7 +122,7 @@ export function illuminate(material: T.MeshBasicMaterial, atmosphere: Air) {
         if (p.z > 0. && bayX < 3.4) lamp.z = p.z - 16.65;
         if (abs(p.x) > 33.) lamp = vec3(mod(p.z+5.2,10.4)-5.2,p.y-3.,abs(p.x)-34.6);
         float pool = 1./(1. + 2.4*dot(lamp,lamp));
-        outgoingLight *= vec3(.69,.77,.87) + .55 * daylight(p) * vec3(1.,.83,.61);
+        outgoingLight *= vec3(.58,.69,.85) + .95 * daylight(p) * vec3(1.,.80,.55);
         outgoingLight += vec3(1.,.37,.094) * pool * (.28 + .72*night)
           * (.91 + .07*sin(airTime*7.63+p.x*.4));
         outgoingLight = haze(outgoingLight,p);
