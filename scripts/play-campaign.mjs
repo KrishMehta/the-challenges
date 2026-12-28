@@ -66,6 +66,33 @@ const result = async name => {
 const release = async (...buttons) => {
   for (const button of buttons) await k.up(button);
 };
+async function review() {
+  const before = await saved();
+  const heading = await page.locator('[data-screen=result] h2').textContent();
+  await press('inspect');
+  await visible('[data-screen=review] .timeline');
+  await press('speed');
+  const slider = page.locator('.timeline input');
+  const box = await slider.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await snap('review-grip', 240);
+  await page.mouse.move(655, 475);
+  await page.mouse.down();
+  await page.mouse.move(903, 474, { steps: 32 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, -204);
+  await snap('review-orbit', 274);
+  await k.press('Space');
+  await wait(2420);
+  await press('center');
+  await snap('review-turn', 510);
+  await k.press('Escape');
+  await visible('[data-screen=result] h2');
+  assert.equal(await page.locator('[data-screen=result] h2').textContent(), heading);
+  assert.deepEqual(await saved(), before);
+  console.log('Reviewed the turn at quarter speed. Campaign and result unchanged.');
+}
+
 async function ridePin() {
   // Follow the visible shoulder hint with a human delay. A different throw
   // or a tired opponent can move the turn by several hundred milliseconds.
@@ -281,6 +308,7 @@ async function run() {
         await dodge(tick, 1650);
         await result('retry-' + i);
       }
+      if (i === 1 && process.argv.includes('--review')) await review();
       await press('next');
     }
   }
