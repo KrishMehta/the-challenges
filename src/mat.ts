@@ -44,6 +44,7 @@ export function foley(stage: Stage, d: Duel, e: Event, power = 1) {
   if (cue === 'release' || cue === 'reversal') cue = 'strain';
   if (cue === 'hurt') cue = 'grunt';
   if (!cues.has(cue) && !['whoosh', 'strain', 'grunt'].includes(cue)) return;
+  stage.studio.contact(d, e);
   const pos = by.points.chest.clone().project(stage.studio.camera);
   const force = e.kind === 'punch' || e.kind === 'step' || e.kind === 'clatter' ? e.value : 1;
   stage.audio.play(cue as Cue, clamp(pos.x, -1, 1), power * force);

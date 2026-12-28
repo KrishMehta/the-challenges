@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-import type { Duel } from './game/duel';
+import type { Duel, Event } from './game/duel';
 import type { Fighter } from './game/fighters';
 import { clamp, delta, ease, front, heading, mix, right, v } from './game/frame';
 import { riseTime } from './game/grapple';
@@ -9,6 +9,7 @@ import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
+import { impacts } from './world/impact';
 import { createLens } from './world/lens';
 
 type Desk = Awaited<ReturnType<typeof import('./world/ledger').desk>>;
@@ -48,6 +49,7 @@ export class Studio {
   private arriving?: Promise<Mountains>;
   private active: Model[] = [];
   private stock = new Map<string, Promise<Model>>();
+  private debris = impacts();
   private shadows = contactShadows();
   private knives = Array.from({ length: 6 }, dagger);
   private serial = 0;
@@ -87,7 +89,7 @@ export class Studio {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.optics = createLens(this.renderer);
-    this.hallScene.add(...this.knives);
+    this.hallScene.add(this.debris.points, ...this.knives);
     this.resize();
   }
 
@@ -236,6 +238,7 @@ export class Studio {
     }
     if (book || list) this.desk!.open(book ? state.week! : 0);
     else if (this.desk) this.desk.hall.visible = false;
+    this.debris.clear();
     this.onField = outside;
     this.active = models;
     const scene = outside ? this.outdoors!.scene : this.hallScene;
@@ -293,6 +296,9 @@ export class Studio {
   }
   center() {
     this.orbit = this.elevated = this.manual = 0;
+  }
+  contact(duel: Duel, event: Event) {
+    if (this.quality && !this.prefs.motion) this.debris.cue(duel, event);
   }
   hit(n: number) {
     if (!this.prefs.motion) this.shake = Math.max(this.shake, 0.018 * n);
@@ -485,6 +491,7 @@ export class Studio {
         this.desk!.patrolAt(state.time, watch.points.hands[1].fist, watch.yaw, this.prefs.motion);
       }
     }
+    this.debris.update(dt, this.pixelHeight, this.quality > 0 && !this.prefs.motion);
     this.keyFrame++;
     this.shadows.start(outside);
     for (const [i, model] of this.active.entries()) {
