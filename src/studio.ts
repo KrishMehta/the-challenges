@@ -9,6 +9,7 @@ import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
+import { Detail } from './world/detail';
 import { clearance } from './world/framing';
 import { impacts } from './world/impact';
 import { createLens } from './world/lens';
@@ -36,7 +37,6 @@ export function frame(): SceneFrame {
 
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const bladeUp = v(0, 1, 0);
-const graphics = ['low', 'medium', 'high'];
 
 export class Studio {
   readonly renderer: T.WebGLRenderer;
@@ -54,11 +54,11 @@ export class Studio {
   private shadows = contactShadows();
   private knives = Array.from({ length: 6 }, dagger);
   private serial = 0;
-  private quality = 2;
-  private fit = 1;
-  private small = false;
-  private measure: number[] = [];
-  private since = 0;
+  private readonly small = matchMedia('(pointer:coarse)').matches;
+  private detail = new Detail(this.small);
+  private get quality() {
+    return this.detail.level;
+  }
   private pixelWidth = 0;
   private pixelHeight = 0;
   private focus = v();
@@ -84,8 +84,6 @@ export class Studio {
     canvas: HTMLCanvasElement,
     private prefs: Preferences
   ) {
-    this.small = matchMedia('(pointer:coarse)').matches;
-    this.quality = this.small ? 1 : 2;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -98,15 +96,8 @@ export class Studio {
   resize() {
     const h = innerHeight || 1,
       w = innerWidth || 1;
-    const manual = graphics.indexOf(this.prefs.quality);
-    if (manual >= 0) {
-      this.quality = manual;
-      this.fit = 1;
-    }
-    const cap = (this.small ? [0.53, 0.884, 1.52] : [0.929, 1.68, 2.97])[this.quality] * 1e6;
-    const scale = Math.min(devicePixelRatio || 1, Math.sqrt(cap / (w * h)), this.small ? 1.72 : 1.67) * this.fit;
-    const width = Math.round(w * scale),
-      height = Math.round(h * scale);
+    this.detail.select(this.prefs.quality);
+    const [width, height] = this.detail.size(w, h, devicePixelRatio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.shadowMap.enabled = this.quality > 0;
@@ -115,30 +106,7 @@ export class Studio {
     this.pixelWidth = width;
     this.pixelHeight = height;
     this.renderer.setSize(width, height, false);
-    this.measure.length = 0;
-    this.since = 0;
-  }
-
-  private adaptive(dt: number) {
-    if (this.prefs.quality !== 'auto' || document.hidden || dt <= 0 || dt > 0.12) return;
-    this.since += dt;
-    this.measure.push(dt);
-    if (this.since < 2.2 || this.measure.length < 35) return;
-    this.measure.sort((a, b) => a - b);
-    const p80 = this.measure[Math.floor(this.measure.length * 0.8)];
-    const target = this.small ? 0.0334 : 0.0167;
-    if (p80 > target * 1.25) {
-      if (this.quality > 0) {
-        this.quality--;
-        this.fit = 1;
-      } else this.fit = Math.max(0.711, this.fit - 0.117);
-      this.resize();
-    } else if (p80 < 0.0183 && this.fit < 1) {
-      this.fit = Math.min(1, this.fit + 0.053);
-      this.resize();
-    }
-    this.measure.length = 0;
-    this.since = 0;
+    this.detail.restart();
   }
 
   private prepareDesk() {
@@ -260,8 +228,7 @@ export class Studio {
     this.manual = 0;
     this.shake = 0;
     this.cut = true;
-    this.since = 0;
-    this.measure.length = 0;
+    this.detail.restart();
     this.render(state, 0);
     if (preview) {
       // Let the menu paint and accept input before fetching the close-up meshes.
@@ -480,7 +447,7 @@ export class Studio {
 
   render(state: SceneFrame, dt: number) {
     if (!this.loaded || state.cast.length !== this.active.length) return;
-    this.adaptive(dt);
+    if (state.shot !== 'book' && !document.hidden && this.detail.observe(dt)) this.resize();
     this.motionTime += dt;
     if (state.shot === 'book') {
       const desk = this.desk!;
