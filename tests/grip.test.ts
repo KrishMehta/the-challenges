@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Bone, Quaternion, Skeleton } from 'three';
+import { Bone, Quaternion, Skeleton, type Vector3 } from 'three';
 
 import { Duel } from '../src/game/duel';
 import { imogen, neutral, xaden } from '../src/game/fighters';
 import { q, step, v } from '../src/game/frame';
 import { lock, onMat, phase } from '../src/game/grapple';
+import { Opponent, pinSide } from '../src/game/opponent';
 import { beltHilt, bladeLength, heldBlade, sockets } from '../src/game/weapons';
 import { Rig } from '../src/rider/rig';
 import { dagger, seatSheath, sheath, turnBlade } from '../src/rider/steel';
@@ -114,4 +115,69 @@ test('Keep the guard and sheath above the mat through pins, knockouts and recove
       }
     }
   }
+});
+
+test('Keep the skinned elbows continuous and the heels planted through a pin and escape', () => {
+  const duel = new Duel({ opponent: xaden, lesson: true, armed: true });
+  const ai = new Opponent(duel);
+  const riders = [duel.you, duel.rival].map(f => {
+    const skeleton = uniform(f.broad);
+    const rig = new Rig(skeleton, []);
+    const previous = new Map<string, Quaternion>();
+    return {
+      joint: (name: string) => rig.position(name).clone().multiplyScalar(f.scale).add(f.pos),
+      update() {
+        rig.update(f);
+        for (const name of ['ForeL', 'ForeR', 'PalmL', 'PalmR']) {
+          const turn = skeleton.getBoneByName(name)!.getWorldQuaternion(new Quaternion());
+          const last = previous.get(name);
+          if (last) assert.ok(turn.angleTo(last) < 0.45, name + ' flipped');
+          previous.set(name, turn);
+        }
+        for (const name of ['CalfL', 'CalfR']) assert.ok(this.joint(name).y > 0.045, name + ' sank through the mat');
+      }
+    };
+  });
+  const boots = ['BootL', 'BootR'];
+  let plant: Vector3[] | undefined;
+  for (let tick = 0; tick < 960 && !duel.result; tick++) {
+    const p = neutral(),
+      h = duel.grip;
+    if (h?.phase === 'pin' && h.age > 0.38) {
+      p.guard = true;
+      p.x = pinSide(h.age, h.weak);
+      p.evade = h.age > 0.58;
+    }
+    duel.tick(p, ai.decide(duel));
+    if (!duel.grip) continue;
+    for (const rider of riders) rider.update();
+    const [lower, upper] = riders;
+    if (duel.grip.phase === 'cast') {
+      const support = Math.min(...['BootL', 'BootR', 'ToeL', 'ToeR'].map(name => upper.joint(name).y));
+      assert.ok(support < 0.12, 'both feet lifted during the throw');
+    }
+    if (duel.grip.phase !== 'pin') continue;
+    plant ??= boots.map(lower.joint);
+    for (const [i, name] of boots.entries())
+      assert.ok(lower.joint(name).distanceTo(plant[i]) < 0.003, 'boot slid during bridge');
+    assert.ok(duel.rival.points.hands[1].fist.distanceTo(lower.joint('PalmR')) < 0.085, 'lost the wrist');
+  }
+  assert.ok(plant);
+  assert.deepEqual(duel.result, { win: true, cause: 'escape' });
+});
+
+test('Rest the head and forearms on the mat and finish the standing step after a knockout', () => {
+  const { you, rival } = new Duel({ opponent: imogen });
+  you.gait[1].foot.y += 0.066;
+  you.gait[1].lift = 0.066;
+  const h = lock(you, rival, 0, false);
+  phase(h, 'down');
+  h.age = 0.66;
+  onMat(h);
+  const rig = new Rig(uniform(rival.broad), []);
+  rig.update(rival);
+  const height = (name: string) => rig.position(name).y * rival.scale;
+  assert.ok(height('Head') > 0.088 && height('Head') < 0.136);
+  for (const name of ['ForeL', 'ForeR']) assert.ok(height(name) > 0.04 && height(name) < 0.1);
+  for (const foot of you.form.feet) assert.ok(Math.abs(foot.point.y - 0.086 * you.scale) < 0.002);
 });

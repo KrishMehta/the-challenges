@@ -102,9 +102,16 @@ export function reverse(h: Grip) {
   phase(h, 'cast');
 }
 
+// Same pivot as landmarks, before solving the arm reach.
+function torso(p: Form, scale: number) {
+  return p.hip
+    .clone()
+    .add(v(0, 0.104, 0).applyQuaternion(p.pelvis).multiplyScalar(scale))
+    .add(v(0, 0.173, 0.006).applyQuaternion(p.spine).multiplyScalar(scale));
+}
+
 function tie(h: Grip, attacker: boolean): Form {
   const f = attacker ? h.top : h.under;
-  const other = attacker ? h.under : h.top;
   const { pt, dir, rot } = spatial(h.origin, h.yaw + (attacker ? 0 : Math.PI));
   const { scale: k } = f;
   const pull = attacker ? h.tilt : -h.tilt;
@@ -123,13 +130,9 @@ function tie(h: Grip, attacker: boolean): Form {
     hands: sides.map(side => {
       const high = side === elbow;
       return {
-        point: pt(
-          side * (high ? 0.148 : 0.246) + 0.066,
-          other.scale * (high ? 1.294 : 1.126) - 0.062,
-          -(high ? 0.254 : 0.092)
-        ),
-        pole: dir(side * 0.82, high ? 0.21 : -0.6, 0.56),
-        rotation: fist(side, dir(0.15, 0.06, -1), dir(-side, -0.28, 0.15)),
+        point: v(),
+        pole: dir(side * 0.82, high ? -0.51 : -0.6, high ? 0.03 : 0.56),
+        rotation: fist(side, dir(high ? 0.41 : 0.15, high ? 0.48 : 0.06, -1), dir(-side, -0.28, 0.15)),
         curl: 0.68
       };
     }),
@@ -142,6 +145,25 @@ function tie(h: Grip, attacker: boolean): Form {
     breath: 0.55,
     strain: 0.31
   };
+}
+
+// Reach for the other cadet's turning shoulder and sleeve. A fixed
+// mat-space target misses short riders and crosses a taller one's neck.
+function clinch(h: Grip) {
+  const forms = [tie(h, true), tie(h, false)];
+  for (const [i, other] of [h.under, h.top].entries()) {
+    const body = forms[1 - i];
+    const chest = torso(body, other.scale);
+    for (const [j, hand] of forms[i].hands.entries()) {
+      const high = j === i;
+      hand.point
+        .set(-sides[j] * (high ? 0.195 : 0.27), high ? 0.197 : 0.049, high ? -0.092 : -0.1)
+        .multiplyScalar(other.scale)
+        .applyQuaternion(body.chest)
+        .add(chest);
+    }
+  }
+  return forms;
 }
 
 // One arm controls the shoulder while the other closes over the hilt.
@@ -163,6 +185,7 @@ function takeBlade(h: Grip) {
   body.spine.slerp(rot(-0.461, -0.117, 0.212), crouch);
   body.neck.slerp(rot(-0.466, -0.196, 0.254), crouch);
   body.head.slerp(rot(-0.528, -0.385, 0.045), crouch);
+  garment.hands[1].point.addScaledVector(dir(-0.171, -0.028, 0.024), crouch);
   const hand = body.hands[0];
   const follow = ease(releaseTime, 0.61, age);
   const hilt = beltHilt(under, slot);
@@ -186,41 +209,45 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
   const side = h.roll,
     lean = h.tilt,
     force = h.lift;
-  const arch = 0.053 * force + 0.014 * Math.sin(h.age * 7);
+  const arch = 0.053 * force + (h.phase === 'pin' ? 0.009 * Math.sin(h.age * 7) : 0);
   const twist = side * 0.428;
   const down = h.phase === 'down';
   const t = attacker ? h.top : h.under;
   const arc = Math.sin(fall * Math.PI);
   if (!attacker) {
     return {
-      hip: pt(0.018 * side, 0.156 * k + arch + 0.048 * arc, 0.019 * k),
+      hip: pt(0.018 * side, (down ? 0.172 : 0.165) * k + arch + 0.048 * arc, 0.019 * k),
       pelvis: rot(Math.PI * 0.5 - 0.079 * force, Math.PI, twist * 0.2).multiply(q(0, twist * 0.43, 0)),
-      spine: rot(1.62 + 0.08 * force, Math.PI, 0.19 * twist).multiply(q(0, twist * 0.84, 0)),
-      chest: rot(1.619, Math.PI, 0.16 * twist).multiply(q(0, twist, 0)),
-      neck: rot(1.514, Math.PI, 0.138 * twist - 0.06).multiply(q(0, twist * 0.61, 0)),
-      head: rot(down ? 1.481 : 1.26, Math.PI + 0.12, 0.41 + 0.16 * side).multiply(q(0, twist * 0.64, 0)),
+      spine: rot(down ? 1.73 : 1.62 + 0.08 * force, Math.PI, 0.19 * twist).multiply(q(0, twist * 0.84, 0)),
+      chest: rot(down ? 1.744 : 1.619, Math.PI, 0.16 * twist).multiply(q(0, twist, 0)),
+      neck: rot(down ? 1.764 : 1.514, Math.PI, 0.138 * twist - 0.06).multiply(q(0, twist * 0.61, 0)),
+      head: rot(down ? 1.582 : 1.26, Math.PI + 0.12, 0.41 + 0.16 * side).multiply(q(0, twist * 0.64, 0)),
       hands: sides.map(s => {
         const pinned = s === 1;
         const point = down
-          ? pt(-s * 0.52, 0.099, -0.232 * k)
+          ? pt(-s * 0.609 * k, 0.055 * k, -0.326 * k)
           : pinned
-            ? pt(-0.402 + 0.031 * side, 0.089 + 0.046 * force, -0.52 * k)
-            : pt(0.19 + lean * 0.069, 0.471 + arch, -0.247 * k + lean * 0.065);
+            ? pt(-0.425 + 0.031 * side, 0.085 + 0.019 * force, -0.588 * k)
+            : pt(0.081 + lean * 0.04, 0.457 + arch + 0.21 * (h.top.scale - 1), -0.298 * k + lean * 0.064);
         return {
           point,
-          pole: dir(-s * 0.87, -0.45, 0.68),
-          rotation: fist(s, dir(-s * 0.61, 0.09, -0.78), dir(-s * 0.152, 0.95, 0.12)),
+          pole: down ? dir(-s * 0.19, -0.143, 0.95) : pinned ? dir(-0.94, -0.174, 0.66) : dir(0.86, -0.54, 0.24),
+          rotation: down
+            ? fist(s, dir(-s * 0.91, 0.042, -0.39), dir(0, 1, 0))
+            : pinned
+              ? fist(s, dir(0.073, 0.043, -0.99), dir(-0.44, -0.86, 0.02))
+              : fist(s, dir(-0.83, 0.69, 0.146), dir(-0.51, -0.58, 0.44)),
           curl: down ? 0.1 : 0.42
         };
       }),
       feet: sides.map(s => ({
         point: pt(
-          -s * (0.243 + 0.067 * force) * k,
-          (down ? 0.117 : 0.087) * k + (down ? 0 : arc * (s > 0 ? 0.312 : 0.149)),
-          k * (down ? 0.828 : 0.617 + s * 0.109 - 0.095 * force)
+          -s * 0.252 * k,
+          0.087 * k + (down ? 0 : arc * (s > 0 ? 0.312 : 0.149)),
+          k * (down ? 0.826 : 0.576 + s * 0.109)
         ),
         pole: dir(-s * 0.32, 1, 0.28),
-        rotation: rot(down ? 1.23 : 0.025, Math.PI + s * 0.37),
+        rotation: rot(down ? 1.315 : 0.025, Math.PI + s * 0.37),
         curl: 0
       })),
       breath: 0.88,
@@ -229,11 +256,11 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
   }
   const straddle = spatial(h.origin, h.yaw + Math.PI / 2);
   const press = h.pressure;
-  const lift = 0.066 * force - 0.036 * press;
+  const lift = 0.023 * force - 0.012 * press;
   const offset = 0.072 * lean;
   return {
-    hip: pt(0.457 * t.scale, 0.456 * t.scale + lift - 0.04 * arc, -0.284 * k + offset * 0.61),
-    pelvis: straddle.rot(-0.772, 0.021, lean * 0.12),
+    hip: pt(0.457 * t.scale, (t.broad ? 0.426 : 0.418) * t.scale + lift - 0.04 * arc, -0.284 * k + offset * 0.61),
+    pelvis: straddle.rot(-0.772, 0.021, lean * 0.072),
     spine: straddle.rot(-1.11, -0.033, lean * 0.15),
     chest: straddle.rot(-1.23 + lift, -0.16, lean * 0.197),
     neck: straddle.rot(-1.07, 0.051, 0.028),
@@ -241,15 +268,18 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
     hands: sides.map(s => ({
       point:
         s > 0
-          ? pt(-0.348 + 0.031 * side, 0.162 + 0.046 * force, -0.508 * k)
-          : pt(0.238 + 0.038 * side, 0.1 + 0.046 * force, 0.014 * k),
+          ? pt(-0.399 + 0.031 * side, 0.151 + 0.019 * force, -0.491 * k)
+          : pt(0.237 + 0.022 * side, 0.034, 0.008 * k + Math.min(0, lean) * 0.153),
       pole: dir(-0.08, 0.26, s > 0 ? -0.72 : 0.75),
-      rotation: fist(s, dir(-0.72, -0.413, -0.09), dir(0.25, -0.77, 0.27)),
-      curl: 0.72
+      rotation:
+        s > 0
+          ? fist(s, dir(-0.72, -0.413, -0.09), dir(0.25, -0.77, 0.27))
+          : fist(s, dir(-0.128, -0.887, -0.111), dir(0.56, -0.01, -0.82)),
+      curl: s > 0 ? 0.72 : 1.04
     })),
     feet: sides.map(s => ({
-      point: pt(0.841 * t.scale, 0.215 * t.scale, -0.305 * k - s * 0.345),
-      pole: dir(-1, -0.28, -s * 0.37),
+      point: pt(0.861 * t.scale, (t.broad ? 0.198 : 0.188) * t.scale, -0.305 * k - s * 0.286),
+      pole: dir(-1, -0.43, -s * 0.39),
       rotation: straddle.rot(-1.19, -s * 0.26),
       curl: 0.41
     })),
@@ -259,6 +289,37 @@ function canvas(h: Grip, attacker: boolean, fall: number): Form {
 }
 
 export const riseTime = (h: Grip) => (h.fromFloor ? 1.32 : 0.72);
+
+// Keep the bent elbows on the rib cage as the lower cadet rolls. A straight
+// world-space blend sends the wrist through the elbow halfway to the mat.
+function rollArms(begin: Form, end: Form, out: Form, t: number, scale: number) {
+  const start = torso(begin, scale),
+    finish = torso(end, scale),
+    centre = torso(out, scale);
+  const a = out.chest.clone().multiply(begin.chest.clone().invert());
+  const b = out.chest.clone().multiply(end.chest.clone().invert());
+  for (const [j, hand] of out.hands.entries()) {
+    const from = begin.hands[j],
+      to = end.hands[j];
+    hand.point
+      .copy(from.point)
+      .sub(start)
+      .applyQuaternion(a)
+      .lerp(to.point.clone().sub(finish).applyQuaternion(b), t)
+      .add(centre);
+    hand.pole.copy(from.pole).applyQuaternion(a).lerp(to.pole.clone().applyQuaternion(b), t);
+    hand.rotation.copy(from.rotation).premultiply(a);
+    const final = to.rotation.clone().premultiply(b);
+    if (j === 1) {
+      const mid = fist(1, v(0.16, 0.624, -0.718), v(0.44, -0.703, -0.486)).premultiply(out.chest);
+      const arc = Math.sin(Math.PI * t);
+      hand.point.addScaledVector(v(0.082, 0.025, -0.103).applyQuaternion(out.chest), arc);
+      hand.pole.addScaledVector(v(-0.13, -0.284, 0.089).applyQuaternion(out.chest), arc);
+      if (t < 0.5) hand.rotation.slerp(mid, t * 2);
+      else hand.rotation.copy(mid).slerp(final, t * 2 - 1);
+    } else hand.rotation.slerp(final, t);
+  }
+}
 
 // Peel away to opposite sides. One knee folds under the hips while
 // the other boot plants. Hold the plant until it carries the weight.
@@ -282,7 +343,7 @@ function rise(h: Grip, i: number, f: Fighter) {
   const plant = i ? 1 : 0;
   const knee: Form = {
     ...upright,
-    hip: pt(i ? -0.071 : 0.06, i ? 0.37 : 0.462, -0.173),
+    hip: pt(i ? -0.071 : 0.06, i ? 0.438 : 0.462, -0.173),
     pelvis: rot(-0.361, i ? 0.195 : -0.21),
     spine: rot(-0.684, i ? 0.12 : -0.21),
     chest: rot(-0.885, i ? -0.21 : 0.19),
@@ -291,9 +352,11 @@ function rise(h: Grip, i: number, f: Fighter) {
     hands: sides.map((s, j) => {
       const post = j !== plant;
       return {
-        point: post ? pt(0.365 * s, 0.135, -0.57) : pt(0.167 * s, 0.728, -0.758),
-        pole: dir(s * 0.75, -0.45, 0.55),
-        rotation: fist(s, dir(0, post ? -0.52 : 0.13, -1), dir(-s * 0.35, post ? -1 : 0.67, 0.2)),
+        point: post ? pt(0.365 * s, 0.135, -0.57) : pt(0.216 * s, 0.731, -0.711),
+        pole: dir(s * 0.75, -0.737, 0.55),
+        rotation: post
+          ? fist(s, dir(0, -0.52, -1), dir(-s * 0.35, -1, 0.2))
+          : fist(s, dir(-s * 0.46, 0.72, -0.52), dir(-s * 0.611, -0.591, -0.176)),
         curl: post ? 0.13 : 0.54
       };
     }),
@@ -301,7 +364,7 @@ function rise(h: Grip, i: number, f: Fighter) {
       j === plant
         ? upright.feet[j]
         : {
-            point: pt(0.248 * s, 0.196, 0.295),
+            point: pt((i ? 0.306 : 0.248) * s, 0.194, i ? 0.206 : 0.295),
             pole: dir(s * 0.29, -0.31, -1),
             rotation: rot(-1.06, -s * 0.36),
             curl: 0.455
@@ -315,11 +378,18 @@ function rise(h: Grip, i: number, f: Fighter) {
     curl = ease(i ? 0.04 : 0, half, t);
   const out = rise > 0 ? blend(knee, upright, rise) : blend(begin, knee, curl);
   if (curl > 0 && rise === 0) {
-    out.hip.addScaledVector(dir(i ? -0.202 : 0.164, i ? -0.019 : 0.103, i ? 0.071 : -0.028), Math.sin(curl * Math.PI));
+    const peel = Math.sin(curl * Math.PI);
+    if (i) {
+      rollArms(begin, knee, out, curl, f.scale);
+      out.feet[0].pole.addScaledVector(spatial(h.origin, h.yaw).dir(0.64, -0.55, -0.52), peel);
+    } else {
+      out.hands[1].point.addScaledVector(spatial(h.origin, h.yaw).dir(-0.042, 0.212, -0.143), peel);
+    }
+    out.hip.addScaledVector(dir(i ? -0.202 : 0.164, i ? 0.026 : 0.103, i ? 0.071 : -0.028), peel);
     for (const [j, leg] of out.feet.entries()) {
       const swing = j === plant ? ease(0.04, half * 0.87, t) : ease(0.11, half, t);
       leg.point.copy(begin.feet[j].point).lerp(knee.feet[j].point, swing);
-      leg.point.y += 0.112 * Math.sin(swing * Math.PI);
+      if (j === plant) leg.point.y += 0.047 * Math.sin(swing * Math.PI);
     }
   } else if (rise > 0) {
     const leg = out.feet[1 - plant];
@@ -334,9 +404,13 @@ export function tapOnMat(h: Grip, elapsed: number) {
   const out = canvas(h, false, 1);
   const free = out.hands[0];
   const pat = wave(0.016, 0.207, 0.228, 0.321, elapsed) + wave(0.322, 0.421, 0.457, 0.596, elapsed);
-  const reach = ease(0, 0.164, elapsed);
-  free.point.lerp(mat.pt(0.367, 0.216 - 0.15 * pat, -0.709 * f.scale), reach);
-  free.rotation.slerp(fist(-1, mat.dir(0.29, -0.029, -1), mat.dir(0, -1, 0)), reach);
+  const reach = ease(0, 0.193, elapsed);
+  free.point.lerp(mat.pt(0.346, 0.192 - 0.137 * pat, -0.599 * f.scale), reach);
+  free.point.addScaledVector(mat.dir(0.094, 0.094, -0.067), Math.sin(reach * Math.PI));
+  free.pole.lerp(mat.dir(1, 0.06, 1.3), reach);
+  const turn = fist(-1, mat.dir(-0.87, 0.64, -0.55), mat.dir(0.48, 0.46, 0.37));
+  const flat = fist(-1, mat.dir(-0.47, -0.029, -1), mat.dir(0, -1, 0));
+  free.rotation.slerp(turn, reach).slerp(turn.slerp(flat, reach), reach);
   free.curl = mix(free.curl, 0.055, reach);
   pose(f, out);
   const lift = ease(0.34, 0.83, elapsed);
@@ -350,24 +424,79 @@ export function tapOnMat(h: Grip, elapsed: number) {
   pose(h.top, upper);
 }
 
+// The defender turns away from the load and swings the legs clear.
+function rollBack(h: Grip, end: Form, out: Form, body: number, flight: number) {
+  const { dir } = spatial(h.origin, h.yaw);
+  out.hip.addScaledVector(dir(-0.11, 0.104, -0.075), flight);
+  rollArms(h.start[1], end, out, body, h.under.scale);
+  out.hands[0].point.addScaledVector(v(-0.264, -0.186, 0.114).applyQuaternion(out.chest), flight);
+  for (const [j, leg] of out.feet.entries()) {
+    leg.point.addScaledVector(dir(j ? -0.36 : -0.185, j ? 0.108 : 0.098, j ? 0 : -0.11), flight);
+    leg.pole.addScaledVector(dir(j ? -0.64 : -0.44, 0, j ? -0.049 : -0.75), flight);
+  }
+}
+
+// Keep a hand on the turning shoulder until the wrist is in reach.
+function drive(h: Grip, end: Form, out: Form, flight: number) {
+  const { under, age } = h;
+  const { dir } = spatial(h.origin, h.yaw);
+  const contact = (x: number, y: number, z: number) =>
+    v(x, y, z).multiplyScalar(under.scale).applyQuaternion(under.form.chest).add(under.points.chest);
+  out.hip.addScaledVector(dir(0.206, 0.086, 0.042), flight);
+  const shoulder = contact(-0.239 + 0.415 * ease(0.222, 0.498, age), 0.095, -0.114);
+  out.hands[1].point.lerp(shoulder, wave(0.096, 0.248, 0.451, 0.613, age));
+  const ribs = contact(0.192, 0.14 - 0.204 * ease(0.145, 0.402, age), -0.123);
+  out.hands[0].point.lerp(ribs, wave(0.096, 0.26, 0.297, 0.54, age));
+  out.hands[0].pole.addScaledVector(dir(-0.73, -0.542, 0.411), flight);
+
+  // Step around the knees, then draw the trailing boot under the hip.
+  for (const [j, leg] of out.feet.entries()) {
+    const swing = j ? ease(0.096, 0.382, age) : ease(0.3, 0.664, age);
+    const foot = h.start[0].feet[j],
+      final = end.feet[j];
+    const arc = Math.sin(Math.PI * swing);
+    leg.point.copy(foot.point).lerp(final.point, swing);
+    leg.rotation.copy(foot.rotation).slerp(final.rotation, swing);
+    leg.curl = mix(foot.curl, final.curl, swing);
+    if (j) {
+      leg.point.addScaledVector(dir(0.108, 0.089, 0.177), arc);
+      leg.point.addScaledVector(dir(0, 0, 0.214), wave(0.156, 0.367, 0.378, 0.596, age));
+    } else {
+      leg.point.addScaledVector(dir(0.25, 0.055, -0.32), arc);
+      leg.pole
+        .addScaledVector(dir(1.84, -0.49, 0.59), wave(0.113, 0.268, 0.33, 0.497, age))
+        .addScaledVector(dir(1.27, -1.05, 1.8), wave(0.318, 0.491, 0.527, 0.656, age));
+    }
+  }
+}
+
 export function onMat(h: Grip) {
-  for (const [i, f] of [h.top, h.under].entries()) {
+  const holds = h.phase === 'tie' ? clinch(h) : null;
+  const falling = h.phase === 'cast' || h.phase === 'down';
+  const u = falling ? ease(0, 0.654, h.age) : holds ? ease(0, 0.217, h.age) : 1;
+  // Pose the lower cadet first to get the moving contact points.
+  for (let i = 1; i >= 0; --i) {
+    const f = i ? h.under : h.top;
     if (h.phase === 'down' && i === 0) {
-      pose(f, blend(h.start[0], standing(f), ease(0.025, 0.453, h.age)));
+      // Finish the step even though the gait clock has stopped.
+      const stop = standing(f);
+      for (const [j, leg] of stop.feet.entries()) {
+        leg.point.y = 0.086 * f.scale;
+        leg.rotation.copy(q(0, f.gait[j].yaw));
+        leg.curl = 0;
+      }
+      pose(f, blend(h.start[0], stop, ease(0.025, 0.453, h.age)));
       continue;
     }
     if (h.phase === 'rise') {
       pose(f, rise(h, i, f));
       continue;
     }
-    const tieUp = h.phase === 'tie',
-      falling = h.phase === 'cast' || h.phase === 'down';
-    const u = falling ? ease(0, 0.654, h.age) : tieUp ? ease(0, 0.217, h.age) : 1;
-    const end = tieUp ? tie(h, !i) : canvas(h, !i, u);
+    const end = holds ? holds[i] : canvas(h, !i, u);
     const body = h.phase === 'down' ? ease(0.056, 0.603, h.age) : !i && falling ? ease(0.096, 0.664, h.age) : u;
     const out = blend(h.start[i], end, body);
-    if (falling && u > 0 && u < 1 && body > 0 && body < 1) {
-      const flight = Math.sin(u * Math.PI);
+    if (falling && body > 0 && body < 1) {
+      const flight = Math.sin(body * Math.PI);
       if (h.phase === 'down') {
         // The struck rider sits back over the heels. Keep a boot in
         // contact until the hips and shoulders take the weight.
@@ -377,18 +506,8 @@ export function onMat(h: Grip) {
           leg.point.copy(h.start[i].feet[j].point).lerp(end.feet[j].point, swing);
           leg.point.y += Math.sin(swing * Math.PI) * (j ? 0.038 : 0.074);
         }
-      } else if (i === 1) {
-        out.hip.y += 0.104 * flight;
-        out.hip.addScaledVector(spatial(h.origin, h.yaw).dir(-0.138, 0, -0.162), flight);
-        for (const leg of out.feet) leg.point.y += 0.136 * flight;
-      } else {
-        const drive = spatial(h.origin, h.yaw);
-        out.hip.addScaledVector(drive.dir(0.238, 0.096, 0.094), flight);
-        for (const [j, leg] of out.feet.entries()) {
-          const swing = Math.sin(Math.PI * ease(j ? 0.21 : 0.02, j ? 1 : 0.79, u));
-          leg.point.addScaledVector(drive.dir(0.15, 0.097, 0), swing);
-        }
-      }
+      } else if (i === 1) rollBack(h, end, out, body, flight);
+      else drive(h, end, out, flight);
     }
     f.pos.set(out.hip.x, 0, out.hip.z);
     pose(f, out);
