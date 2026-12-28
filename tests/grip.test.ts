@@ -6,8 +6,9 @@ import { Bone, Quaternion, Skeleton } from 'three';
 import { Duel } from '../src/game/duel';
 import { imogen, neutral, xaden } from '../src/game/fighters';
 import { q, v } from '../src/game/frame';
-import { heldBlade } from '../src/game/weapons';
+import { bladeLength, heldBlade, sockets } from '../src/game/weapons';
 import { Rig } from '../src/rider/rig';
+import { dagger, turnBlade } from '../src/rider/steel';
 
 function uniform(broad: boolean) {
   const glb = readFileSync('public/rider/uniform-' + (broad ? 'm' : 'f') + '.glb');
@@ -27,6 +28,10 @@ function uniform(broad: boolean) {
 }
 
 test('Keep the skinned hand on each hilt through the draw, thrust and release', () => {
+  const blade = dagger();
+  blade.geometry.computeBoundingBox();
+  const tip = v(0, blade.geometry.boundingBox!.max.y, 0);
+  assert.ok(Math.abs(tip.y - bladeLength) < 1e-7);
   for (const player of [0, imogen, xaden]) {
     for (const slot of [0, 1, 2]) {
       const duel = new Duel({ player, opponent: 11, armed: true });
@@ -37,6 +42,7 @@ test('Keep the skinned hand on each hilt through the draw, thrust and release', 
       const hand = skeleton.getBoneByName('PalmR')!;
       const sleeve = skeleton.getBoneByName('ForeR')!;
       const previous = new Quaternion(), previousSleeve = new Quaternion();
+      let lastBlade: Quaternion | undefined;
       for (let tick = 0; tick < 270; tick++) {
         duel.tick({ ...neutral(), draw: tick === 0, strike: tick === 70, toss: tick === 180 }, neutral());
         rig.update(f);
@@ -55,7 +61,14 @@ test('Keep the skinned hand on each hilt through the draw, thrust and release', 
         // Centre of the grip, measured between the palm and bent fingers.
         const grip = v(-0.038, -0.07, 0).multiplyScalar(f.broad ? 1.06 : 0.96).applyQuaternion(q(0, 0, 0.424));
         hand.localToWorld(grip).multiplyScalar(f.scale).add(f.pos);
-        const { base, axis } = heldBlade(f);
+        const { base, axis, tip: contact } = heldBlade(f);
+        const seat = f.form.pelvis.clone().multiply(sockets[slot].rotation);
+        turnBlade(blade.quaternion, axis, seat, f.move === 'draw' ? f.age : 1, f.yaw);
+        if (lastBlade) assert.ok(blade.quaternion.angleTo(lastBlade) < 0.3, 'blade flipped');
+        else assert.ok(blade.quaternion.angleTo(seat) < 1e-6);
+        lastBlade = blade.quaternion.clone();
+        const visible = tip.clone().applyQuaternion(blade.quaternion).add(base);
+        assert.ok(visible.distanceTo(contact) < 1e-6, 'visible tip left its contact point');
         const offset = grip.sub(base);
         assert.ok(Math.abs(offset.dot(axis)) < 0.028, 'grip slid beyond the hilt');
         assert.ok(offset.cross(axis).length() < 0.002, 'grip missed the hilt');

@@ -12,7 +12,7 @@ import { Rig } from './rig';
 import { cadets, type Fighter } from '../game/fighters';
 import { v } from '../game/frame';
 import { beltHilt, heldBlade, sockets } from '../game/weapons';
-import { dagger, sheath } from './steel';
+import { dagger, sheath, turnBlade } from './steel';
 import { shadowOnly } from '../world/contact';
 
 const library = new Map<string, Promise<THREE.Group>>();
@@ -144,7 +144,7 @@ export async function loadFighter(id: number, background = false, light = false)
   });
   const rig = new Rig(skeleton, parts);
   const blades = Array.from({ length: 3 }, dagger);
-  const holders = Array.from({ length: 3 }, sheath);
+  const holders = sockets.map((_, slot) => sheath(slot));
   group.add(...blades, ...holders);
   const hide = parts.filter(part => ['Hair', 'Brow', 'Lashes', 'Eyes', 'Face'].includes(part.name));
   let disposed = false;
@@ -183,7 +183,7 @@ export async function loadFighter(id: number, background = false, light = false)
             .copy(base)
             .sub(f.pos)
             .multiplyScalar(1 / f.scale);
-          blade.quaternion.setFromUnitVectors(v(0, 1, 0), axis);
+          turnBlade(blade.quaternion, axis, scabbard.quaternion, f.move === 'draw' ? f.age : 1, f.yaw);
         } else {
           if (f.beltPull && i === f.blades[0]) {
             blade.position.copy(beltHilt(f, i)).sub(f.pos).multiplyScalar(1 / f.scale);
