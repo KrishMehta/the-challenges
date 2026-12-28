@@ -5,7 +5,7 @@ import { air, type Air } from './air';
 export function decor(group: T.Group, standard: T.Texture, posts: Point[], flames: Point[], atmosphere: Air) {
   const { night } = atmosphere;
   const time = { value: 0 };
-  const cloth = new T.PlaneGeometry(1, 1, 12, 8);
+  const cloth = new T.PlaneGeometry(1, 1, 16, 8);
   const flags = new T.InstancedMesh(
     cloth,
     new T.ShaderMaterial({
@@ -14,17 +14,22 @@ export function decor(group: T.Group, standard: T.Texture, posts: Point[], flame
       vertexShader: `
       varying vec2 vUv;
       varying vec3 vPos;
+      varying float vFold;
       uniform float time;
       void main() {
         vUv = uv;
         vec3 p = position;
         float u = p.x, v = 1. - uv.y;
-        p.y -= .17 * (1. - abs(u*2.)) * smoothstep(.78,1.,v);
-        float clock = time * 1.25 + instanceMatrix[3].x;
-        p.z = .1*sin(19.*u + 1.93*v + .28*sin(clock+v*6.))
-            + .065*sin(35.*u + 1.5*v + .3*cos(1.3*clock+v*3.));
-        p.z += .25 * v * v * (.62 + .33 * sin(clock+v*6.) + .3 * sin(clock*1.4));
-        p.x += .025 * v * sin(clock+v*6.);
+        float phase = dot(vec2(.94,.57),instanceMatrix[3].xz);
+        float clock = time * 1.25 + phase;
+        float breeze = .49 * sin(clock+v*6.) + .37 * sin(clock*1.4);
+        float pinned = 1.-smoothstep(.0,.26,v);
+        float folds = sin(17.*u + 1.93*v + .52*breeze + phase)
+            + .53*sin(30.*u + 1.5*v + .57*cos(1.3*clock+v*3.));
+        p.y += .017*pinned - .152 * (1. - abs(u*2.)) * smoothstep(.78,1.,v);
+        p.z = .097 + .105*folds*(1.-pinned) + .24*v*v*(1.+breeze);
+        p.x += .032 * v * sin(clock+v*6.);
+        vFold = .72 + .21*folds;
         vec4 world = instanceMatrix * vec4(p,1.);
         vPos = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -34,12 +39,17 @@ export function decor(group: T.Group, standard: T.Texture, posts: Point[], flame
       ${air}
       varying vec3 vPos;
       varying vec2 vUv;
+      varying float vFold;
       void main() {
         vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+        vec3 view = normalize(cameraPosition-vPos);
         float roll = max(0.,dot(n, normalize(vec3(-.56,.38,.88))));
+        float rim = pow(1.-clamp(abs(dot(n,view)),0.,1.),3.);
         vec3 dye = texture2D(standard, vUv).rgb;
-        vec3 tint = mix(vec3(1.4,1.18,.99),vec3(1.,.49,.23),night);
-        vec3 c = dye * (.3 + .7 * roll) * tint + .008 * pow(roll,4.);
+        vec3 tint = mix(vec3(1.23,1.12,1.05),vec3(.52,.49,.63),night);
+        vec3 c = dye * (.88 + .58 * roll) * vFold * tint + .006 * pow(roll,4.);
+        c += vec3(.68,.49,.31) * rim * (.06 + dye.r);
+        c += vec3(.37,.12,.03) * dye.r * exp(-abs(vPos.y-2.75));
         gl_FragColor = vec4(haze(c,vPos),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -87,10 +97,14 @@ export function decor(group: T.Group, standard: T.Texture, posts: Point[], flame
       uniform float night;
       void main() {
         float r = length(vUv);
-        float core = length(vec2(vUv.x + .008*sin(flicker*48. + vUv.y*27.),vUv.y*.45/flicker));
-        vec3 ember = vec3(1.,.87,.56) * (1.-smoothstep(.021,.048,core));
-        vec3 c = vec3(.95,.43,.12) * (exp(-5.8*r)*.32 + exp(-25.*r)) * flicker;
-        gl_FragColor = vec4(ember + c * (.73 + .67*night), 1.-smoothstep(.68,1.,r));
+        float lean = .072 * vUv.y * sin(flicker*13. + vUv.y*21.);
+        float tip = smoothstep(-.042,.096,vUv.y);
+        float core = length(vec2((vUv.x+lean)*(1.+.65*tip), (vUv.y-.011)*.39/flicker));
+        vec3 ember = vec3(5.1,2.49,.76) * (1.-smoothstep(.012,.043,core));
+        vec3 c = vec3(1.,.31,.055) * (exp(-5.6*r)*.13 + exp(-26.*r)*.76) * flicker;
+        gl_FragColor = vec4(ember + c * (.77 + .61*night), 1.-smoothstep(.45,1.,r));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
     }),
     flames.length
@@ -107,31 +121,35 @@ export function decor(group: T.Group, standard: T.Texture, posts: Point[], flame
   const motes = new T.Points(
     dust,
     new T.ShaderMaterial({
-      uniforms: { time, night },
+      uniforms: { time, night, openings: atmosphere.openings },
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
       vertexShader: `
       varying float alpha;
       uniform float time;
+      uniform sampler2D openings;
       void main(){
         vec3 p = position;
         p.x += .61*sin(.26*time+p.z*.79)+.12*cos(.91*time+p.y);
         p.y += .17*sin(.85*time+p.x*.87);
         p.z += .8*cos(.27*time+p.x);
         vec4 v = viewMatrix * vec4(p,1.);
-        float x = abs(mod(p.x + .565*(p.z+17.9)+5.2,10.4)-5.2);
-        alpha = (1.-smoothstep(2.9,4.3,x)) * smoothstep(1.1,3.7,-v.z)
+        vec2 aperture = (p.xy + vec2(.565,.395)*(p.z+17.9))/vec2(10.4,14.)+vec2(.5,0.);
+        float lit = textureLod(openings,aperture,1.8).r;
+        alpha = (.14 + .93*lit) * smoothstep(1.1,3.7,-v.z)
           * (1.-smoothstep(7.,16.,-v.z)) * (.35+.65*pow(.5+.5*sin(3.*time+p.x*5.),4.));
         gl_Position = projectionMatrix * v;
-        gl_PointSize = clamp(12./max(.1,-v.z),1.,3.2);
+        gl_PointSize = clamp((12.+5.*sin(position.y*23.))/max(.1,-v.z),1.,3.65);
       }`,
       fragmentShader: `
       varying float alpha;
       uniform float night;
       void main(){
         float k = 1.-smoothstep(.01,.5,length(gl_PointCoord-.5));
-        gl_FragColor = vec4(1.,.83,.55,k*alpha*mix(.67,.21,night));
+        gl_FragColor = vec4(mix(vec3(1.6,.92,.35),vec3(.28,.46,.83),night),k*alpha*mix(.67,.17,night));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
     })
   );
