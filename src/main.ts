@@ -14,7 +14,7 @@ import {
   type Campaign,
   type Checkpoint
 } from './game/campaign';
-import { arrival, outside, scout, sneak } from './journey';
+import { arrival, onDeck, outside, scout, sneak } from './journey';
 import * as pages from './pages';
 import { Bout, type Card } from './mat';
 import { place } from './game/venue';
@@ -43,7 +43,9 @@ class Challenges extends Stage {
   }
   private home(focus?: string) {
     this.bout = undefined;
-    this.mount(lobby(), () => this.screen('home', ui.home(this.data, this.save.temporary), focus));
+    const scene = lobby();
+    if (!this.data.campaign || this.data.campaign.at === 'arrival') scene.frame.standby = onDeck;
+    this.mount(scene, () => this.screen('home', ui.home(this.data, this.save.temporary), focus));
   }
   private picker(focus?: string) {
     this.bout = undefined;

@@ -110,12 +110,17 @@ function asset(name: string): Promise<THREE.Group> {
   return promise;
 }
 
-export async function loadFighter(id: number, background = false, light = false) {
-  const { base, name } = cadets[id];
-  const [uniform, head] = await Promise.all([
+export function riderAssets(id: number, background = false, light = false) {
+  const { base } = cadets[id];
+  return Promise.all([
     asset('uniform-' + presets[base].body + (background || light ? '-low' : '')),
     asset('head-' + base + (background ? '-low' : ''))
   ]);
+}
+
+export async function loadFighter(id: number, background = false, light = false) {
+  const { base, name } = cadets[id];
+  const [uniform, head] = await riderAssets(id, background, light);
   const release = useHead(head);
   const group = clone(uniform) as THREE.Group;
   group.name = name;

@@ -34,15 +34,18 @@ function exit(f: Fighter) {
   f.guard = 0;
 }
 
+export const onDeck = [5, 1, 3] as const;
+
 export function arrival(stage: Stage, c: Campaign): Setting {
   const view = frame(),
     final = c.week === 4;
   const me = place(0, -0.34, 4.76, 0, 'walk');
   const next = place(final ? xaden : imogen, -2.38, -2.56, -2.77);
-  const dain = place(5, 1.82, 3.23, 1.09);
-  const demo = new Duel({ player: 1, opponent: 3 });
-  Object.assign(demo.you, place(1, -1.081, 0.306, -1.295, 'spar'));
-  Object.assign(demo.rival, place(3, 1.081, -0.306, Math.PI - 1.295, 'spar'));
+  const [friend, player, opponent] = onDeck;
+  const dain = place(friend, 1.82, 3.23, 1.09);
+  const demo = new Duel({ player, opponent });
+  Object.assign(demo.you, place(player, -1.081, 0.306, -1.295, 'spar'));
+  Object.assign(demo.rival, place(opponent, 1.081, -0.306, Math.PI - 1.295, 'spar'));
   const booked = place(absent, 0.75, -1.37, 2.42);
   const pair = final ? [booked] : [demo.you, demo.rival];
   view.cast = [

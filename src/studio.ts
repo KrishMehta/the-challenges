@@ -1,10 +1,10 @@
 import * as T from 'three';
 
 import type { Duel, Event } from './game/duel';
-import type { Fighter } from './game/fighters';
+import { imogen, type Fighter } from './game/fighters';
 import { clamp, delta, ease, front, heading, mix, right, v } from './game/frame';
 import { riseTime } from './game/grapple';
-import { loadFighter, type Model } from './rider';
+import { loadFighter, riderAssets, type Model } from './rider';
 import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
@@ -40,6 +40,7 @@ export type SceneFrame = {
   time: number;
   duel?: Duel;
   week?: number;
+  standby?: readonly number[];
   speed?: number;
   seek?: boolean;
   subject?: Subject;
@@ -90,6 +91,7 @@ export class Studio {
   private previous: Shot = 'home';
   private loaded = false;
   private lobbyReady = false;
+  private facesReady = false;
   private target = v();
   private shake = 0;
   private onField = false;
@@ -151,17 +153,17 @@ export class Studio {
       }));
   }
 
-  private cast(state: SceneFrame, preview: boolean) {
+  private cast(state: SceneFrame, preview: boolean, light = this.quality === 0) {
     const wanted: string[] = [];
     const work = state.cast.map(({ fighter, extra }) => {
       const simple = !!extra || preview;
-      const base = fighter.id + '-' + (simple ? 'extra' : this.quality === 0 ? 'light' : 'hero');
+      const base = fighter.id + '-' + (simple ? 'extra' : light ? 'light' : 'hero');
       let key = base;
       while (wanted.includes(key)) key += '+';
       wanted.push(key);
       let pending = this.stock.get(key);
       if (!pending) {
-        pending = loadFighter(fighter.id, simple, this.quality === 0).catch(e => {
+        pending = loadFighter(fighter.id, simple, light).catch(e => {
           this.stock.delete(key);
           throw e;
         });
@@ -192,17 +194,54 @@ export class Studio {
       await new Promise(requestAnimationFrame);
     }
     if (serial !== this.serial) return;
-    if (this.optics && this.quality) this.renderer.setRenderTarget(this.optics.frame);
-    const compiled = models.map(m => this.renderer.compileAsync(m.group, this.camera, this.hallScene));
-    this.renderer.setRenderTarget(null);
+    const output = this.renderer.getRenderTarget();
+    const compiled = [];
+    try {
+      if (this.optics && this.quality) this.renderer.setRenderTarget(this.optics.frame);
+      for (const m of models) compiled.push(this.renderer.compileAsync(m.group, this.camera, this.hallScene));
+    } finally {
+      this.renderer.setRenderTarget(output);
+    }
     await Promise.all(compiled);
+  }
+
+  private async refine(state: SceneFrame, serial: number) {
+    // On a slow start the next playable scene needs three small heads
+    // before it needs the full leather maps. Load those first, then give
+    // the two featured riders their detailed faces while the room fills in.
+    if (this.hall.streaming && state.standby) await Promise.allSettled(state.standby.map(id => riderAssets(id, true)));
+    void this.hall.refine();
+    if (serial !== this.serial) return;
+    const replace = async (light: boolean) => {
+      const models = await this.cast(state, false, light).work;
+      if (serial !== this.serial) return false;
+      await this.warmRiders(models, serial);
+      if (serial !== this.serial) return false;
+      for (const m of this.active) m.group.removeFromParent();
+      this.active = models;
+      for (const m of models) {
+        m.showHead(true);
+        this.hallScene.add(m.group);
+      }
+      return true;
+    };
+    if (this.hall.streaming && !this.facesReady && this.quality > 0) {
+      if (!(await replace(true))) return;
+      this.facesReady = true;
+      performance.mark('faces-ready');
+    }
+    if (!(await replace(this.quality === 0))) return;
+    this.lobbyReady = true;
+    performance.mark('riders-ready');
   }
 
   async use(state: SceneFrame) {
     const serial = ++this.serial;
     const outside = state.shot === 'outside';
-    const preview = (state.shot === 'home' || state.shot === 'walk') && !this.lobbyReady;
-    const { work, wanted } = this.cast(state, preview);
+    const opening = state.cast[0]?.fighter.id === 0 && state.cast[1]?.fighter.id === imogen;
+    const firstBout = state.shot === 'duel' && opening && this.hall.streaming && !state.duel?.rules.armed;
+    const preview = !this.lobbyReady && (state.shot === 'home' || (state.shot === 'walk' && opening) || firstBout);
+    const { work, wanted } = this.cast(state, preview && !this.facesReady, preview || this.quality === 0);
     const book = state.shot === 'book',
       list = state.shot === 'list';
     const [models] = await Promise.all([
@@ -252,25 +291,9 @@ export class Studio {
       // Let the menu paint and accept input before fetching the close-up meshes.
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          void this.hall.refine();
-          if (serial !== this.serial) return;
-          this.cast(state, false)
-            .work.then(async heroes => {
-              if (serial !== this.serial) return;
-              await this.warmRiders(heroes, serial);
-              if (serial !== this.serial) return;
-              this.lobbyReady = true;
-              for (const m of this.active) m.group.removeFromParent();
-              this.active = heroes;
-              for (const m of heroes) {
-                m.showHead(true);
-                scene.add(m.group);
-              }
-              performance.mark('riders-ready');
-            })
-            .catch(() => {
-              /* The playable preview stays up. The next scene can retry the files. */
-            });
+          void this.refine(state, serial).catch(() => {
+            /* The playable preview stays up. The next scene can retry the files. */
+          });
         })
       );
     }

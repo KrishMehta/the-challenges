@@ -71,7 +71,7 @@ export function createHall(scene: T.Scene) {
   const night = { value: 0 };
   const atmosphere = sunlight(night);
   const lighting = daylight(scene);
-  const { maps, ready: textures, refine } = hallMaps();
+  const { maps, ready: textures, refine, streaming } = hallMaps();
   let cadets: Awaited<ReturnType<typeof crowd>> | undefined;
   const ready = Promise.all([
     textures,
@@ -108,5 +108,5 @@ export function createHall(scene: T.Scene) {
     cadets?.(dt, timeSeconds, camera, quality, mood === 'quiet', reaction, focus, separation);
   }
   lighting(1, 0);
-  return { group, ready, update, refine, timber: maps.timber };
+  return { group, ready, update, refine, streaming, timber: maps.timber };
 }

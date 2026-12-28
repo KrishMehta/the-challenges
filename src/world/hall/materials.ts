@@ -21,7 +21,7 @@ export function hallMaps() {
     texture.anisotropy = name.startsWith('leather') ? 8 : 2;
   }
 
-  function set(name: keyof typeof tiles, image: HTMLImageElement | HTMLCanvasElement) {
+  function set(name: keyof typeof tiles, image: HTMLImageElement | HTMLCanvasElement | ImageBitmap) {
     // The deck and the timber frame share an image, with different UVs.
     const target = maps[name];
     const copies = name === 'timber' ? [target, maps.deck] : [target];
@@ -32,7 +32,16 @@ export function hallMaps() {
     target.image = image;
   }
   async function supply(name: keyof typeof tiles) {
-    set(name, await images.loadAsync(path + name + '.webp'));
+    const image = await images.loadAsync(path + name + '.webp');
+    // Keep the atlas in use through the decode of the 2K leather. Uploading
+    // an undecoded image blocks the walk just as the other pair closes.
+    if (streaming && typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(image, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }).catch(
+        () => null
+      );
+      if (bitmap) return set(name, bitmap);
+    }
+    set(name, image);
   }
   const full = async () => {
     await Promise.all(names.map(supply));
@@ -60,5 +69,6 @@ export function hallMaps() {
     const walls = await Promise.allSettled(rest.map(supply));
     if (mat.concat(walls).every(t => t.status === 'fulfilled')) performance.mark('hall-refined');
   }
-  return { maps, ready: slowStart() ? preview().catch(full) : full(), refine };
+  const streaming = slowStart();
+  return { maps, ready: streaming ? preview().catch(full) : full(), refine, streaming };
 }
