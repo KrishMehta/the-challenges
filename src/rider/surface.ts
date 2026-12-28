@@ -1,4 +1,4 @@
-import { ShaderChunk, type MeshStandardMaterial } from 'three';
+import { ShaderChunk, type MeshStandardMaterial, type Vector3 } from 'three';
 
 /** The grazing part of the diffuse lobe is broader on skin, especially
  * in the red wavelengths. Keep the specular lobe and visibility tests
@@ -14,12 +14,13 @@ function skinLighting(weight: string) {
   );
 }
 
-export function skin(material: MeshStandardMaterial) {
+export function skin(material: MeshStandardMaterial, wear: Vector3) {
   material.roughness = 0.501;
   material.normalScale.setScalar(0.49);
   material.normalMap?.repeat.set(2.67, 2.24);
   material.customProgramCacheKey = () => 'rider-skin';
   material.onBeforeCompile = shader => {
+    shader.uniforms.wear = { value: wear };
     // Use the overall outline of the head for transmission. A tiny
     // concavity at the lips or between the teeth is not a silhouette.
     shader.vertexShader =
@@ -30,12 +31,12 @@ export function skin(material: MeshStandardMaterial) {
         #include <skinnormal_vertex>
         vec3 radial=(position-vec3(0.,1.622,-.043))*vec3(1.36,.82,1.);
         cranium=normalMatrix*mat3(skinMatrix)*radial;
-        pores=vec2(position.x*147.,(position.y+.21*position.z)*129.);
+        pores=vec2((position.x+.29*position.z)*183.,(position.y+.21*position.z)*161.);
         neckline=(1.-smoothstep(1.474,1.565,position.y)) * smoothstep(-.15,-.07,position.z);
       `
       );
     shader.fragmentShader =
-      'varying vec3 cranium; varying float neckline; varying vec2 pores;\n' +
+      'uniform vec3 wear; varying vec3 cranium; varying float neckline; varying vec2 pores;\n' +
       shader.fragmentShader
         .replace('#include <lights_physical_pars_fragment>', skinLighting('.56'))
         .replace(
@@ -70,21 +71,27 @@ export function skin(material: MeshStandardMaterial) {
         pigment *= mix(vec3(1.),vec3(1.075,.928,.921),cheek);
         diffuseColor.rgb = pigment*(1.-.38*neckline);
         roughnessFactor += .03*(1.-smoothstep(.08,.32,blush));
+        float flush = wear.x * face;
+        float warmthMask=1.-smoothstep(.031,.166,length(vec2((p.x-.127)*.963,(abs(p.y)-.152)*.79)));
+        diffuseColor.rgb *= 1. + vec3(.054,-.061,-.046)*flush*(.41+1.13*warmthMask);
+        roughnessFactor -= .061*film*flush;
 
         // Droplets stay on the same follicles as the head turns. Fade the
         // small ones by the projected size of their cell to avoid sparkle.
-        vec2 cells = pores;
+        vec2 cells = mat2(.927,.375,-.375,.927) * pores;
+        cells += .28 * sin(cells.yx*vec2(1.23,.79));
         vec3 seed = fract(floor(cells).xyx * vec3(.1031,.1030,.0973));
         seed += dot(seed,seed.yzx + 33.33);
         seed = fract((seed.xxy + seed.yzz) * seed.zyx);
-        vec2 d = fract(cells) - (.168 + .664*seed.xy);
-        d.y *= .76;
+        vec2 d = mat2(.927,-.375,.375,.927)*(fract(cells) - (.187 + .626*seed.xy));
+        d.y *= .89-.21*seed.x;
         float r = dot(d,d);
         float area = max(.001,length(fwidth(cells)));
-        float drops = film * smoothstep(.57,1.,seed.z) * (1.-smoothstep(.14,.43,area));
-        float bead = drops*(1.-smoothstep(.002,.026,r));
-        roughnessFactor -= .055 * bead;
-        diffuseColor.rgb *= 1. - .14*bead;
+        float drops = film * smoothstep(.53-.29*flush,1.,seed.z) * (1.-smoothstep(.14,.53,area));
+        float size = .015 + .008*flush + .014*seed.y;
+        float bead = drops*(1.-smoothstep(.0007,size,r));
+        roughnessFactor -= .059 * bead;
+        diffuseColor.rgb *= 1. - .24*bead;
       `
         )
         .replace(
@@ -99,7 +106,7 @@ export function skin(material: MeshStandardMaterial) {
         // Keep pore relief on the surface under grazing light, even
         // where two adjacent fragments have nearly identical albedo.
         normal = normalize(normal-vec3(slope,0.)*.58*proximity*face+
-                           (d.x*tbn[0]+d.y*tbn[1])*(bead*4.1));
+                           (d.x*tbn[0]+d.y*tbn[1])*(bead*4.6));
       `
         )
         .replace(
@@ -125,7 +132,9 @@ export function skin(material: MeshStandardMaterial) {
         vec2 top = (trace.xy - vec2(-.31,.49))*vec2(1.,1.6);
         float windowLight = exp2(-6.*dot(top,top))*smoothstep(.0,.58,trace.z);
         vec3 glint = vec3(.74,.876,1.)*(.008*sky + .044*windowLight)*(.45+.91*film+.82*lips+1.29*lid);
-        glint += vec3(.76,.893,1.)*bead*(.01+.128*windowLight+.053*sky);
+        glint *= 1.+.59*flush*film;
+        float spec = smoothstep(-.011,.081,d.y-.47*d.x);
+        glint += vec3(.76,.893,1.)*bead*spec*(.005+.153*windowLight+.072*sky)*(1.+.64*flush);
         outgoingLight = totalDiffuse + totalSpecular*(.58+.25*film+.17*lid) + totalEmissiveRadiance + fuzz + glint;
         #include <opaque_fragment>
       `
@@ -162,13 +171,15 @@ export const hallReflection = /* glsl */ `
 
 /** Clothes, hands and forearms use one atlas and one draw per garment.
  * Separate their response to the environment in the same material. */
-export function trainingKit(material: MeshStandardMaterial) {
+export function trainingKit(material: MeshStandardMaterial, wear: Vector3) {
   material.customProgramCacheKey = () => 'rider-kit';
   material.onBeforeCompile = shader => {
+    shader.uniforms.wear = { value: wear };
     shader.vertexShader =
-      'varying float kitHeight;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nkitHeight=position.y;');
-    const lights = 'varying float kitHeight; float uncovered;\n' + skinLighting('.56*uncovered') + hallReflection;
+      'varying vec3 kit;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nkit=position;');
+    const lights =
+      'uniform vec3 wear; varying vec3 kit; float uncovered;\n' + skinLighting('.56*uncovered') + hallReflection;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', lights)
       .replace(
@@ -184,8 +195,15 @@ export function trainingKit(material: MeshStandardMaterial) {
         float embroidery = step(.5,st.x)*step(.5,st.y)*step(st.y,.875)*smoothstep(.049,.5,sampledDiffuseColor.r);
         float scales = step(.5,st.x)*step(.875,st.y);
         float iron = step(.25,st.x)*step(st.x,.5)*step(.758,st.y);
+        float kitHeight=kit.y;
         float guard = iron*step(.416,kitHeight)*step(kitHeight,.624);
         float dust = (1.-smoothstep(.027,.184,kitHeight))*smoothstep(.21,.71,sampledDiffuseColor.r);
+        // The shoulder blades and outside of each pad pick up pale
+        // scuffs. Use the rest mesh so the pattern bends with the cloth.
+        vec3 shoulder=(vec3(abs(kit.x),kit.y,kit.z)-vec3(.154,1.336,.055))*vec3(7.,8.,9.);
+        float scrape=wear.y*(1.-smoothstep(.37,1.26,length(shoulder)));
+        scrape += wear.z*guard*(.32+.68*smoothstep(.04,.144,abs(kit.x)));
+        float grain=smoothstep(.23,.69,sampledDiffuseColor.r+.24*roughnessFactor);
         // Rolled edge, raised centre and paired grooves on each knee plate.
         vec2 plate = (st - vec2(.375,.878906))*vec2(8.,8.258);
         float chevron = plate.y - abs(plate.x)*.469;
@@ -205,6 +223,11 @@ export function trainingKit(material: MeshStandardMaterial) {
         roughnessFactor = mix(roughnessFactor,.518+.33*(roughnessFactor-.68),uncovered);
         diffuseColor.rgb *= 1.+1.48*embroidery+.42*scales-.43*cut;
         diffuseColor.rgb += vec3(.145,.087,.042)*rim + vec3(.018,.012,.009)*dust;
+        float chalk=scrape*grain;
+        diffuseColor.rgb += vec3(.072,.054,.036)*chalk;
+        roughnessFactor += .16*chalk;
+        roughnessFactor -= .071*wear.x*uncovered;
+        diffuseColor.rgb *= 1.-.184*wear.x*wool;
         roughnessFactor += .059*leather*smoothstep(.27,.41,roughnessFactor) + .088*guard + .122*dust;
       `
       )

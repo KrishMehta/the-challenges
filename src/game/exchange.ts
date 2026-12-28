@@ -15,6 +15,9 @@ function rider(f: Fighter) {
     age: f.age,
     cycle: f.cycle,
     impact: f.impact,
+    heat: f.heat,
+    chalk: f.chalk,
+    scuff: f.scuff,
     blades: f.blades.slice(),
     drawn: f.drawn,
     beltPull: f.beltPull

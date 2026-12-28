@@ -10,7 +10,19 @@ function poseData(d: Duel) {
   const { you, rival, grip, loose } = d;
   return JSON.stringify({
     time: d.time,
-    riders: [you, rival].map(f => [f.pos, f.vel, f.time, f.form, f.points, f.blades, f.drawn, f.beltPull]),
+    riders: [you, rival].map(f => [
+      f.pos,
+      f.vel,
+      f.time,
+      f.form,
+      f.points,
+      f.blades,
+      f.drawn,
+      f.beltPull,
+      f.heat,
+      f.chalk,
+      f.scuff
+    ]),
     grip: grip && [grip.top === you, grip.phase, grip.age, grip.yaw, grip.origin],
     blades: loose.map(a => [a.by === you, a.slot, a.axis, a.p, a.velocity])
   });
@@ -39,6 +51,9 @@ test('seeking the grip, slip and tap preserves both solved poses without changin
     if (i % 17 === 0 || d.events.length) samples.set(i + 1, poseData(d));
   }
   assert.deepEqual(d.result, { cause: 'submission', win: true });
+  assert.equal(d.you.chalk, 0);
+  assert.equal(d.rival.chalk, 1);
+  assert.equal(d.you.scuff, 1);
   const end = poseData(d);
   const beats = clip.marks().map(m => m.label);
   for (const mark of ['Sidestep', 'Grip', 'Takedown', 'Tap']) assert.ok(beats.includes(mark), mark);

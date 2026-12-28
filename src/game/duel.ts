@@ -90,6 +90,17 @@ export type Flying = {
   landed: boolean;
 };
 
+// Appearance follows effort and contact with the leather. A flush builds
+// over several breaths. Chalk stays on a shoulder after the rider stands.
+function wear(f: Fighter) {
+  const effort = clamp(f.fatigue * 1.31 + 0.32 * f.form.breath + 0.12 * f.form.strain);
+  f.heat += (effort - f.heat) * step * (effort > f.heat ? 1.26 : 0.102);
+  const low = f.form.hip.y / f.scale;
+  const shoulder = Math.min(f.points.shoulders[0].y, f.points.shoulders[1].y) / f.scale;
+  f.chalk = Math.min(1, f.chalk + step * 3.48 * (1 - ease(0.16, 0.315, shoulder)));
+  f.scuff = Math.min(1, f.scuff + step * 1.9 * (1 - ease(0.41, 0.556, low)));
+}
+
 export class Duel {
   readonly rules: Rules;
   readonly you: Fighter;
@@ -107,8 +118,8 @@ export class Duel {
     const r = (this.rules = { ...standard, ...options });
     this.you = fighter(r.player, 1.124, 0, r.armed ? 3 : 0);
     this.rival = fighter(r.opponent, -1.124, Math.PI, r.armed && !r.lesson ? 2 : 0);
-    this.you.fatigue = r.strain;
-    this.rival.fatigue = r.tired ? 0.51 : 0;
+    this.you.heat = this.you.fatigue = r.strain;
+    this.rival.heat = this.rival.fatigue = r.tired ? 0.51 : 0;
     for (const f of [this.you, this.rival]) {
       stepFeet(f, 0, true);
       pose(f, standing(f));
@@ -791,6 +802,8 @@ export class Duel {
     this.events.length = 0;
     if (this.result) return;
     this.time += step;
+    wear(this.you);
+    wear(this.rival);
     this.tapTime = p.tap ? this.tapTime + step : 0;
     this.reaction = max(0, this.reaction - step * 0.982);
     if (this.tapTime > 0.575) {

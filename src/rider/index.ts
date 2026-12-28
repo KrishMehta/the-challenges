@@ -86,9 +86,7 @@ function asset(name: string): Promise<THREE.Group> {
             if (shared) material[channel] = shared;
             else textures.set(key, texture);
           }
-          if (node.name === 'Uniform' || node.name.startsWith('Kit')) trainingKit(material);
           if (node.name === 'Hair') dressHair(material);
-          if (node.name === 'Face') skin(material);
           if (node.name === 'Eyes') cornea(material);
           if (node.name === 'Brow' || node.name === 'Lashes') {
             material.alphaTest = 0.025;
@@ -137,10 +135,22 @@ export async function loadFighter(id: number, background = false, light = false)
     group.add(mesh);
   });
   const parts: THREE.SkinnedMesh[] = [];
+  // Mirror matches may share geometry and textures. Each active kit and
+  // face needs its own uniform for sweat and marks from the floor.
+  const wear = new THREE.Vector3();
+  const surfaces: THREE.MeshStandardMaterial[] = [];
   group.traverse(part => {
     if (!(part instanceof THREE.SkinnedMesh)) return;
     if (part.skeleton !== skeleton) part.bind(skeleton, part.bindMatrix);
     part.geometry = tailoring.fit(part);
+    const face = part.name === 'Face';
+    if (face || part.name === 'Uniform' || part.name.startsWith('Kit')) {
+      const surface = (part.material as THREE.MeshStandardMaterial).clone();
+      if (face) skin(surface, wear);
+      else trainingKit(surface, wear);
+      part.material = surface;
+      surfaces.push(surface);
+    }
     if (id > 10 && part.name.startsWith('Kit')) bindings(part.geometry, id);
     part.castShadow = !background && !['Eyes', 'Brow', 'Lashes'].includes(part.name);
     part.receiveShadow = true;
@@ -162,10 +172,11 @@ export async function loadFighter(id: number, background = false, light = false)
     showHead(on: boolean) {
       for (const node of hide) node.layers.set(on ? 0 : shadowOnly);
     },
-    update(f: Fighter) {
+    update(f: Fighter, partner?: Fighter) {
       group.position.copy(f.pos);
       group.scale.setScalar(f.scale);
-      rig.update(f);
+      wear.set(f.heat, f.chalk, f.scuff);
+      rig.update(f, partner);
       for (const [i, blade] of blades.entries()) {
         const scabbard = holders[i],
           slot = sockets[i];
@@ -206,6 +217,7 @@ export async function loadFighter(id: number, background = false, light = false)
       group.removeFromParent();
       skeleton.dispose();
       tailoring.dispose();
+      for (const surface of surfaces) surface.dispose();
       for (const part of unique) part.geometry.dispose();
       release();
       group.clear();

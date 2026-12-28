@@ -542,7 +542,8 @@ export class Studio {
       if (!model.group.visible) continue;
       if (outside || !a.extra || !dt || this.keyFrame % (this.quality ? 2 : 4) === 0) {
         model.showHead(!(this.first && i === 0));
-        model.update(f);
+        const paired = state.duel || state.shot === 'talk' || state.shot === 'home';
+        model.update(f, paired && i < 2 ? state.cast[1 - i]?.fighter : undefined);
         model.group.position.z += lifted;
       }
       this.shadows.rider(f, model);
