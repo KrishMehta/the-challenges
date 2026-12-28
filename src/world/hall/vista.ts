@@ -51,12 +51,13 @@ export async function vista(group: T.Group, maps: Record<string, T.Texture>, nig
           + texture2D(airMap,q*3.96).r*.16 + texture2D(airMap,q*8.03).r*.08;
         float warm = pow(max(dot(ray,sun),0.), 5.);
         float horizon = smoothstep(-.15,.79,ray.y);
-        vec3 c = mix(vec3(1.17,1.29,1.46),vec3(.137,.342,.63),sqrt(horizon));
-        c += smoothstep(.43,.8,wisps) * mix(vec3(.48,.56,.66),vec3(.69,.52,.39),warm);
+        vec3 c = mix(vec3(.76,.94,1.19),vec3(.094,.277,.59),sqrt(horizon));
+        c += smoothstep(.43,.8,wisps) * mix(vec3(.7,.75,.79),vec3(.81,.62,.46),warm);
         c += vec3(1.51,.64,.16) * warm;
         float radius = length(ray - sun);
         c += vec3(7.,4.,1.5)*exp(-radius*13.);
-        vec3 evening = mix(vec3(.021,.032,.063),vec3(.001,.004,.014), smoothstep(0.,.36,ray.y));
+        vec3 evening = mix(vec3(.051,.093,.178),vec3(.006,.014,.042), smoothstep(0.,.36,ray.y));
+        evening += smoothstep(.47,.8,wisps) * vec3(.017,.022,.039);
         gl_FragColor = vec4(mix(c, evening, night), 1.);
         ${finish}
       }`
@@ -95,7 +96,12 @@ export async function vista(group: T.Group, maps: Record<string, T.Texture>, nig
     const mountain = new T.Mesh(
       g,
       new T.ShaderMaterial({
-        uniforms: { night, ridge: { value: maps[name] } },
+        uniforms: {
+          night,
+          ridge: { value: maps[name] },
+          stone: { value: maps['stone-low'] },
+          airMap: { value: airMap }
+        },
         side: T.DoubleSide,
         vertexShader: `
         varying vec2 vUv;
@@ -108,16 +114,28 @@ export async function vista(group: T.Group, maps: Record<string, T.Texture>, nig
         }`,
         fragmentShader: `
         uniform sampler2D ridge;
+        uniform sampler2D stone;
+        uniform sampler2D airMap;
         varying vec2 vUv;
         varying vec3 vRay;
         ${air}
         void main(){
           vec3 ray = normalize(vRay);
           vec3 rock = texture2D(ridge, vUv).rgb;
-          float fog = 1. - smoothstep(-.08,.33,ray.y);
-          float distanceHaze = .053 + .19 * fog + .055 * vUv.y;
-          vec3 r = mix(rock * 1.9 + vec3(.041,.054,.091), cloud(ray) * vec3(.7,.77,1.), distanceHaze);
-          gl_FragColor = vec4(mix(r, rock * vec3(.021, .031, .065) + vec3(.003, .006,.02), night), 1.);
+          vec3 world = vRay+cameraPosition;
+          vec2 p=vec2(vUv.x*10.+world.y*.0007,world.y*.0052+dot(world.xz,vec2(.0035,-.0012)));
+          vec3 layer=texture2D(stone,p).rgb;
+          float snow=smoothstep(.09,.46,rock.b);
+          rock *= 1. + (1.-.65*snow)*clamp((layer.r-.265)*2.16,-.53,.62);
+          float fog = 1.-smoothstep(-.086,.32,ray.y);
+          vec2 q = vec2(ray.x*.13,ray.y*.88);
+          float cloudlet = texture2D(airMap,q).r * .71 + texture2D(airMap,q*2.27).r * .29;
+          float bank = smoothstep(.23,.78,cloudlet)*fog;
+          float distanceHaze = .043 + .14*fog + .081*vUv.y + .097*bank;
+          vec3 r = mix(rock * 1.79 + vec3(.038,.052,.081), cloud(ray) * vec3(.64,.73,.91), distanceHaze);
+          vec3 moon = rock * vec3(.095, .149, .267) + vec3(.003, .007,.018);
+          moon += vec3(.008,.022,.042)*(fog+.66*bank);
+          gl_FragColor = vec4(mix(r,moon,night), 1.);
           ${finish}
         }`
       })

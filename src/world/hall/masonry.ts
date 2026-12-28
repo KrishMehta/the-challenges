@@ -12,6 +12,19 @@ export function sequence(seed = 1) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
+// Concentric circular arcs have different angles at the centre line.
+// Measure the inner and outer edges separately to close the pointed apex.
+export function lancet(span: number, rise: number, width: number) {
+  const offset = (rise * rise - span * span) / (2 * span);
+  const radius = span + offset + width;
+  const sweep = Math.acos(offset / radius);
+  return (u: number, side: number, x: number, y: number, z: number): Point => [
+    x + side * (radius * Math.cos(u * sweep) - offset),
+    y + radius * Math.sin(u * sweep),
+    z
+  ];
+}
+
 // Join the thousands of architectural details into a single indexed draw per surface.
 // Fade the ceiling and recesses in linear colour, leaving the floor on the live lights.
 export class Stonework {
@@ -27,29 +40,32 @@ export class Stonework {
     private shade = true
   ) {}
 
-  face(a: Point, b: Point, c: Point, d: Point, hue: number, shade = 1) {
+  face(a: Point, b: Point, c: Point, d: Point, hue: number, shade = 1, facade = false) {
     const base = this.points.length / 3;
     const w = tangent.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).length();
     const h = cross.set(d[0] - a[0], d[1] - a[1], d[2] - a[2]).length();
     cross.cross(tangent).normalize().negate();
     const u = this.random(),
       v = this.random();
-    this.texels.push(u, v, u + w / this.tiling, v, u + w / this.tiling, v + h / this.tiling, u, v + h / this.tiling);
+    if (facade) {
+      for (const p of [a, b, c, d]) this.texels.push(p[0] / this.tiling, p[1] / this.tiling);
+    } else
+      this.texels.push(u, v, u + w / this.tiling, v, u + w / this.tiling, v + h / this.tiling, u, v + h / this.tiling);
     this.indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
     const k = this.tone.setHex(hue);
     const direct = this.shade ? Math.max(0, cross.dot(sunlight)) : 0;
-    const fill = this.shade ? 0.52 + cross.y * 0.27 : 1;
+    const fill = this.shade ? 0.48 + cross.y * 0.32 : 1;
     for (const p of [a, b, c, d]) {
       const elevation = this.shade ? 1 - 0.45 * T.MathUtils.smoothstep(p[1], 5, 15) : 1;
-      const bounce = this.shade ? 0.64 + 0.36 * T.MathUtils.smoothstep(p[1], 0, 1.6) : 1;
+      const bounce = this.shade ? 0.47 + 0.53 * T.MathUtils.smoothstep(p[1], 0, 1.6) : 1;
       const proximity = this.shade ? 0.35 + 0.65 * T.MathUtils.smoothstep(-p[2], -14, 17.5) : 1;
-      const sunlight = direct * proximity * 1.19;
+      const sunlight = direct * proximity * 1.33;
       const tint = elevation * shade * bounce;
       this.points.push(...p);
       this.colour.push(
-        k.r * tint * (fill + sunlight),
+        k.r * tint * (fill * 0.89 + sunlight),
         k.g * tint * (fill + sunlight * 0.78),
-        k.b * tint * (fill + sunlight * 0.52)
+        k.b * tint * (fill * 1.24 + sunlight * 0.52)
       );
     }
   }
@@ -120,33 +136,39 @@ export class Stonework {
     depth: number,
     hue: number,
     shade = 1,
-    segments = 12
+    segments = 12,
+    sideWall = false
   ) {
-    const r = (rise * rise + span * span) / (2 * span),
-      sweep = Math.asin(rise / r);
+    const inside = lancet(span, rise, 0);
+    const outside = lancet(span, rise, width);
+    const pos = (f: ReturnType<typeof lancet>, u: number, side: number, face: number): Point => {
+      const d = (face * depth) / 2;
+      if (!sideWall) return f(u, side, x, y, z + d);
+      const [dz, h] = f(u, side, 0, y, 0);
+      return [x + d, h, z - dz];
+    };
     for (const side of [-1, 1]) {
-      const pos = (angle: number, level: number, face: number): Point => [
-        x + side * (span - r + (r + width * level) * Math.cos(angle)),
-        y + (r + width * level) * Math.sin(angle),
-        z + (face * depth) / 2
-      ];
       for (let i = 0; i < segments; i++) {
-        const a = ((i + 0.008) / segments) * sweep,
-          b = ((i + 0.992) / segments) * sweep;
-        const l = side > 0 ? a : b,
-          u = side > 0 ? b : a;
-        this.prism(
-          pos(l, 0, 1),
-          pos(l, 1, 1),
-          pos(u, 1, 1),
-          pos(u, 0, 1),
-          pos(l, 0, -1),
-          pos(l, 1, -1),
-          pos(u, 1, -1),
-          pos(u, 0, -1),
-          hue,
-          shade * (0.87 + 0.21 * this.random())
-        );
+        const l = (i + Number(side < 0)) / segments,
+          u = (i + Number(side > 0)) / segments;
+        const a = pos(inside, l, side, 1),
+          b = pos(outside, l, side, 1);
+        const c = pos(outside, u, side, 1),
+          d = pos(inside, u, side, 1);
+        const e = pos(inside, l, side, -1),
+          f = pos(outside, l, side, -1);
+        const g = pos(outside, u, side, -1),
+          h = pos(inside, u, side, -1);
+        const tone = shade * (0.84 + 0.29 * this.random());
+        // Adjacent blocks share their internal contact faces.
+        this.face(a, b, c, d, hue, tone);
+        this.face(f, e, h, g, hue, tone);
+        this.face(b, f, g, c, hue, tone);
+        this.face(e, a, d, h, hue, tone);
+        if (!i) {
+          if (side > 0) this.face(e, f, b, a, hue, tone);
+          else this.face(d, c, g, h, hue, tone);
+        }
       }
     }
   }

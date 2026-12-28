@@ -128,25 +128,31 @@ function parapet(stone: Stonework, metal: Stonework) {
     stone.block(x, 0.83, z, 0.95, 0.49, 0.84, 0xd6d5d3, 1.89);
     stone.block(x, 1.09, z, 1.02, 0.079, 0.944, 0xd6d5d3, 2.67);
   }
-  // The college sits above the floor of the valley. Chimneys, slate roofs
-  // read across the lower edge of the open windows.
+  // Stagger the academy towers down the far side of the parapet. The high
+  // roofs leave the peak between the central doors visible at aisle level.
   for (const [x, zz, y] of [
     [-25, -37, 2.3],
     [-11, -42, 4.1],
+    [-5.8, -68, 1.17],
+    [6.4, -61, 1.45],
     [15, -36, 1.43],
     [33, -46, 3.6]
   ]) {
-    stone.taper(x, -3, zz, 2.44, 2.21, y + 3, 0xadb0b8, 1.2, 14);
-    stone.taper(x, y, zz, 2.22, 2.49, 0.61, 0xbaada4, 1.45, 14);
-    stone.taper(x, y + 0.61, zz, 2.48, 2.45, 0.21, 0xbdb8b2, 1.86, 14);
-    metal.taper(x, y + 0.82, zz, 2.9, 1.9, 0.96, 0x485369, 1.05, 14);
-    metal.taper(x, y + 1.78, zz, 1.9, 0.065, 4.53, 0x374052, 1, 14);
-    metal.taper(x, y + 6.3, zz, 0.095, 0.083, 1.21, brass, 1.5);
-    for (let j = -2; j <= 2; j++) {
-      const a = j * 0.49,
-        dx = x + 2.21 * sin(a),
-        dz = zz + 2.21 * Math.cos(a);
-      metal.block(dx, y - 0.79, dz, 0.265, 0.87, 0.052, 0x151823, 0.63, a);
+    stone.taper(x, -3, zz, 2.44, 2.21, y + 3, 0xadb0b8, 1.2, 14, false);
+    stone.taper(x, y, zz, 2.22, 2.49, 0.61, 0xbaada4, 1.45, 14, false);
+    stone.taper(x, y + 0.61, zz, 2.48, 2.45, 0.21, 0xbdb8b2, 1.86, 14, false);
+    metal.taper(x, y + 0.82, zz, 2.9, 1.9, 0.96, 0x334153, 0.86, 14, false);
+    metal.taper(x, y + 1.78, zz, 2.01, 2.01, 0.129, 0x9f875c, 1.14, 14, false);
+    metal.taper(x, y + 1.909, zz, 1.9, 0.065, 4.53, 0x283248, 1, 14, false);
+    metal.taper(x, y + 6.38, zz, 0.222, 0.108, 0.479, brass, 1.69, 9, false);
+    metal.taper(x, y + 6.77, zz, 0.089, 0, 1.37, brass, 1.5);
+    for (let j = -4; j <= 4; j++) {
+      const a = (j * Math.PI) / 7;
+      const point = (radius: number, h: number): Point => [x + radius * sin(a), y + h, zz + radius * Math.cos(a)];
+      metal.beam(point(1.94, 1.9), point(0.063, 6.35), 0.061, 0.076, 0x918169);
+      stone.block(...point(2.368, 0.27), 0.301, 0.699, 0.33, 0xc2bdae, 1.37, a);
+      metal.block(...point(2.241, -0.79), 0.317, 1.068, 0.084, 0x151823, 0.74, a);
+      if ((j + Math.trunc(x)) % 3 !== 0) metal.block(...point(2.29, -0.775), 0.197, 0.863, 0.037, 0xfda351, 1.81, a);
     }
   }
 }
@@ -165,8 +171,19 @@ export function fixtures(
   for (const side of [-1, 1]) {
     for (const x of [-15.6, 5.2, 26]) wheel(metal, lights, x * side, 5.95, 11.54 * side);
     for (const z of [-12.99, -7.8, -2.6, 2.6, 7.8, 12.99]) {
-      flags.push([side * 35.41, 9.54, z]);
-      wood.block(side * 35.41, 9.64, z, 0.14, 0.16, 2.86, oak);
+      const y = 9.35 + 0.686 * Math.cos(((z - 2.6) * Math.PI) / 5.2);
+      flags.push([side * 35.29, y, z]);
+      wood.block(side * 35.29, y + 0.098, z, 0.14, 0.16, 2.86, oak);
+      for (const s of [-1, 1]) {
+        metal.block(side * 35.29, y + 0.098, z + 1.421 * s, 0.232, 0.266, 0.107, brass);
+        wood.beam(
+          [side * 35.29, y + 0.092, z + 1.164 * s],
+          [side * 36.338, y + 0.68, z + 1.164 * s],
+          0.072,
+          0.087,
+          oak
+        );
+      }
     }
   }
   for (const x of [-26, -15.6, -5.2, 5.2, 15.6, 26]) {
