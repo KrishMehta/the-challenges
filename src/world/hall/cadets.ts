@@ -127,6 +127,8 @@ const motion: Stance = {
   strike: 0,
   duck: 0,
   turn: 0,
+  pitch: 0,
+  nod: 0,
   alert: 0,
   look: 0,
   style: 0,
@@ -190,8 +192,8 @@ export async function crowd(group: T.Group, atmosphere: Air) {
   const distantFitted = section(group, stream, broad.cursor, false, atmosphere, true);
   const distantBroad = section(group, stream, distantFitted.cursor, true, atmosphere, true);
   if (distantBroad.cursor !== stream.byteLength) throw new Error('Unexpected cadet data');
-  const shadows = contactShadows(group, night);
   const people = enrol();
+  const shadows = contactShadows(group, atmosphere, people.length);
   const vp = new T.Matrix4(),
     frustum = new T.Frustum(),
     ball = new T.Sphere();
@@ -251,6 +253,20 @@ export async function crowd(group: T.Group, atmosphere: Air) {
       motion.relax *= 1 - a;
       motion.look *= 1 - 0.87 * a;
       motion.turn *= 1 - 0.68 * a;
+      motion.pitch = motion.nod = 0;
+      if (!p.role) {
+        // Settle over one leg, then take the weight on the other heel.
+        // The hip and shoulders counter-rotate while the boots stay put.
+        const settle = 1 - 0.74 * a;
+        const rest = settle * (0.59 * sin(0.24 * w + p.phase) + 0.46 * cos(3 * p.phase));
+        motion.shift += 0.067 * rest;
+        motion.slip += 0.095 * rest;
+        motion.turn += settle * (0.245 * sin(2 * p.phase) - 0.18 * rest);
+        motion.pitch = settle * (-0.027 - 0.063 * sin(2.5 * p.phase) - 0.056 * motion.relax);
+        motion.nod = -0.097 + 0.055 * cos(0.63 * w + 0.61 * p.phase) - 0.051 * motion.relax;
+        if (p.style === 3) motion.nod -= 0.22 * motion.relax;
+        if (p.y > 0) motion.nod -= 0.21;
+      }
       // The outer spectators watch their own pair. Let a few look over
       // at a loud exchange in the centre before everyone turns in silence.
       if (!p.role && p.beat) {
@@ -296,6 +312,7 @@ export async function crowd(group: T.Group, atmosphere: Air) {
       // Keep the turn continuous when a sparring cadet faces away from XI.
       const turns = a < 0.01 || p.touched + 0.18 < t ? 0 : Math.round((p.glance - delta) / (2 * PI));
       p.glance = delta + 2 * PI * turns;
+      if (p.y < 0) motion.look += 0.81 * (1 - a) * delta;
       yaw += p.glance * a * 0.76;
       motion.look += (a * 0.24 + (1 - a) * react * 0.21) * clamp(p.glance, -1.8, 1.8);
       step(p, t, x, z, yaw);
@@ -304,7 +321,7 @@ export async function crowd(group: T.Group, atmosphere: Air) {
       const near = (quality > 0 && p.y < 0) || (quality > 1 && sq < 55);
       const batch = near ? (p.broad ? broad : fitted) : p.broad ? distantBroad : distantFitted;
       batch.submit(motion, x, p.y, z, yaw, p.scale, p.width, p.skin, p.hair, opacity, p.startled);
-      if (p.y < 1) shadows.submit(x, p.y, z, p.role ? p.scale : 0.61 * p.scale, opacity);
+      if (p.y < 1) shadows.submit(x, p.y, z, yaw, p.scale * p.width, opacity, p.boots, motion);
     }
     fitted.flush();
     broad.flush();

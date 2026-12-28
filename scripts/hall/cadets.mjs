@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Vector3, Quaternion, Euler } from 'three';
 import { MeshoptDecoder, MeshoptSimplifier as M } from 'meshoptimizer';
 import { riders, save } from './assets.mjs';
+import { groom } from './groom.mjs';
 
 await Promise.all([MeshoptDecoder.ready, M.ready]);
 
@@ -127,16 +128,20 @@ function build(male, far) {
     out = [];
   const body = asset('uniform-' + (male ? 'm' : 'f'));
   const head = asset(male ? 'head-4' : 'head-1');
+  const skull = head('Face');
   function add(mesh, part, count) {
     if (part === 'Uniform') curl(mesh, male, far ? 0.94 : 0.72);
     const { p, n, c, uv, j, w, indices } = mesh;
-    const attr = new Float32Array(p.length);
-    for (let i = 0; i < p.length / 3; i++) for (let k = 0; k < 3; k++) attr[i * 3 + k] = n[i * 4 + k] / 127;
-    const result = M.simplifyWithAttributes(indices, p, 3, attr, 3, [0.009, 0.009, 0.009], null, 3 * count, 0.11, [
-      'Prune',
-      'Permissive',
-      'RegularizeLight'
-    ])[0];
+    let result = Uint32Array.from(indices);
+    if (count && result.length > count * 3) {
+      const attr = new Float32Array(p.length);
+      for (let i = 0; i < p.length / 3; i++) for (let k = 0; k < 3; k++) attr[i * 3 + k] = n[i * 4 + k] / 127;
+      result = M.simplifyWithAttributes(indices, p, 3, attr, 3, [0.009, 0.009, 0.009], null, 3 * count, 0.11, [
+        'Prune',
+        'Permissive',
+        'RegularizeLight'
+      ])[0];
+    }
     const [remap, size] = M.compactMesh(result);
     const offset = verts.length / 16;
     const buf = Buffer.alloc(size * 16);
@@ -161,7 +166,7 @@ function build(male, far) {
       let x = p[i * 3],
         y = p[i * 3 + 1],
         z = p[i * 3 + 2],
-        col = [0, 1, 2].map(k => Math.sqrt(c[i * 4 + k] / 65535) * 255);
+        col = c && [0, 1, 2].map(k => Math.sqrt(c[i * 4 + k] / 65535) * 255);
       const u = uv[i * 2] / 65535,
         v = uv[i * 2 + 1] / 65535;
       let id = 0;
@@ -171,22 +176,26 @@ function build(male, far) {
         z *= 1 + (male ? 0.014 : -0.056) * cheek;
       }
       if (part === 'Face') {
-        const lip = Math.exp(-((y - 1.56) ** 2 / 0.000046 + (x * x) / 0.0012));
-        const light = 0.95 + 0.06 * Math.max(-1, Math.min(1, (y - 1.53) * 17)) - (z < -0.072 ? 0.15 * lip : 0);
+        const lip = Math.exp(-((y - (male ? 1.568 : 1.589)) ** 2 / 0.000046 + (x * x) / 0.0012));
+        const orbit = Math.exp(-((y - (male ? 1.644 : 1.658)) ** 2 / 0.0004 + (Math.abs(x) - 0.031) ** 2 / 0.00055));
+        const light =
+          0.94 + 0.08 * Math.max(-1, Math.min(1, (y - 1.54) * 17)) - (z < -0.072 ? 0.16 * lip + 0.19 * orbit : 0);
         const shade = face(u, v);
         col = [197, 123, 86].map((v, i) => light * (0.49 * v + 0.51 * (male ? 0.86 : 1.43) * shade[i]));
         id = 1;
         if (y < 1.51) col = [161, 110, 88];
-        if (y > 1.616 - 0.63 * (z + 0.026) - 0.055 * Math.abs(x) + 0.004 * Math.sin(84 * x)) {
-          col = [60, 42, 32];
-          id = 2;
-        }
       } else if (part === 'Hair') {
-        const f = 0.79 + 0.18 * Math.sin((z + y * 0.15) * 96) + 0.2 * Math.max(0, n[4 * i + 1] / 127);
-        col = [f * 83, f * 56, f * 42];
+        const f = uv[i * 2];
+        col = [f * 85, f * 62, f * 43];
         id = 2;
-      } else if (part === 'Eyes' || part === 'Brow') {
-        col = part === 'Eyes' ? eyes(u, v).map(v => 0.51 * v) : [69, 43, 35];
+      } else if (part === 'Eyes') {
+        col = eyes(u, v).map(v => 0.82 * v + 5);
+      } else if (part === 'Brow') {
+        // Opaque cards need a slimmer profile and soft ends at this scale.
+        const arch = (male ? 1.65 : 1.671) + 0.003 * Math.sin(Math.abs(x) * 82 - 1.3);
+        y += (arch - y) * 0.4;
+        const end = Math.min(1, ((Math.abs(x) - 0.031) / 0.026) ** 2);
+        col = [88 + 92 * end, 62 + 59 * end, 42 + 47 * end];
       } else if (
         Math.abs(x) > 0.298 &&
         y < 0.941 &&
@@ -213,12 +222,13 @@ function build(male, far) {
 
     verts.push(...buf);
   }
-  add(body('Uniform'), 'Uniform', far ? 953 : 3670);
-  add(body(male ? 'Kit2' : 'Kit1'), 'Kit', far ? 237 : 923);
-  add(head('Face'), 'Face', far ? 340 : 1460);
-  add(head('Eyes'), 'Eyes', far ? 56 : 161);
-  add(head('Brow'), 'Brow', far ? 28 : 71);
-  add(head('Hair'), 'Hair', far ? 269 : 1058);
+  add(body('Uniform'), 'Uniform', far ? 980 : 3530);
+  add(body(male ? 'Kit2' : 'Kit1'), 'Kit', far ? 232 : 931);
+  // Keep the eyelids, cornea and lip loops intact in the first rank.
+  add(skull, 'Face', far ? 363 : 0);
+  add(head('Eyes'), 'Eyes', far ? 64 : 0);
+  add(head('Brow'), 'Brow', far ? 29 : 0);
+  add(groom(skull, male, far), 'Hair', 0);
   const header = Buffer.alloc(8);
   header.writeUInt32LE(verts.length / 16, 0);
   header.writeUInt32LE(tris.length, 4);

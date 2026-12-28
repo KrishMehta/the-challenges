@@ -134,6 +134,8 @@ export interface Stance {
   strike: number;
   duck: number;
   turn: number;
+  pitch: number;
+  nod: number;
   alert: number;
   look: number;
   style: number;
@@ -148,7 +150,7 @@ export function pose(palette: Float32Array, row: number, broad: boolean, p: Stan
   const { guard, lean, slip, strike, duck, turn, alert } = p;
   const hipWidth = broad ? 0.093 : 0.095,
     reach = broad ? 0.198 : 0.18;
-  const angle = -0.23 * guard - 0.28 * Math.abs(strike) + 0.16 * duck - 0.11 * alert;
+  const angle = p.pitch - 0.23 * guard - 0.28 * Math.abs(strike) + 0.16 * duck - 0.11 * alert;
   const twist = turn + strike * 0.51;
   hip.set(p.shift, 0.926 - 0.104 * guard - 0.136 * duck + 0.009 * p.exhale - 0.034 * alert, -lean);
   chestRot.setFromEuler(angles.set(angle, twist, slip));
@@ -157,7 +159,7 @@ export function pose(palette: Float32Array, row: number, broad: boolean, p: Stan
   chest.set(0, 0.277, 0.006).applyQuaternion(rotation).add(hip);
   setBone(palette, base, 1, 0, 1.22, 0.006, chest, chestRot);
   neck.set(0, 0.248, -0.003).applyQuaternion(chestRot).add(chest);
-  headRot.setFromEuler(angles.set(angle * 0.15 + 0.22 * duck, p.look, slip * 0.71));
+  headRot.setFromEuler(angles.set(p.nod + angle * 0.15 + 0.22 * duck, p.look, slip * 0.52));
   setBone(palette, base, 15, 0, 1.468, 0.003, neck, rotation.copy(chestRot).slerp(headRot, 0.5));
   head.set(0, 0.139, -0.036).applyQuaternion(rotation).add(neck);
   setBone(palette, base, 2, 0, 1.607, -0.033, head, headRot);
@@ -174,8 +176,8 @@ export function pose(palette: Float32Array, row: number, broad: boolean, p: Stan
       .add(chest);
     if (p.style === 1) fist.set(-s * 0.101, 1.159 - 0.043 * s, -0.196);
     else if (p.style === 2 && i) fist.set(0.209, 0.994, -0.042);
-    else if (p.style === 3) fist.set(s * 0.058, 1.042 + 0.032 * s, -0.221);
-    else if (p.style === 4 && !i) fist.set(-0.085, 1.372, -0.187);
+    else if (p.style === 3)
+      fist.set(s * 0.058 + 0.046 * p.relax, 1.042 + 0.032 * s + 0.116 * p.relax, -0.221 - 0.075 * p.relax);
     else if (p.style === 5) fist.set(0.042 * s, 1.01 + s * 0.028, 0.181);
     else fist.set(s * 0.248, 0.868, -0.044 + 0.027 * p.exhale);
     if (i && (p.style === 0 || p.style === 4)) {
@@ -184,9 +186,32 @@ export function pose(palette: Float32Array, row: number, broad: boolean, p: Stan
     if (i && p.style === 2) {
       fist.lerp(delta.set(0.19, 1.287, -0.34), p.relax);
     }
-    fist.z -= alert * 0.123;
-    fist.y += alert * (p.style === 0 ? 0.52 : 0.18);
-    fist.x += guard * ((0.129 - 0.118 * punch) * s - fist.x) + p.shift;
+    // Anchor folded arms to the rib cage. A hand on the hip should travel
+    // mostly with the pelvis while the upper body leans to get a better view.
+    if (guard < 1) {
+      delta
+        .set(fist.x, fist.y - 1.22, fist.z - 0.006)
+        .applyQuaternion(chestRot)
+        .add(chest);
+      fist.x += p.shift;
+      fist.z -= lean;
+      const follower = p.style === 1 ? 1 : p.style === 4 || p.style === 3 ? 0.76 : 0.28;
+      fist.lerp(delta, follower * (1 - guard));
+      if (p.style === 4 && !i) {
+        fist
+          .set(-0.054, broad ? -0.163 : -0.146, -0.133)
+          .applyQuaternion(headRot)
+          .add(head);
+      }
+    }
+    if (p.style === 5) {
+      fist.z += 0.049 * alert;
+      fist.x += s * 0.103 * alert;
+    } else {
+      fist.z -= alert * 0.123;
+      fist.y += alert * (p.style === 0 ? 0.52 : 0.18);
+    }
+    fist.x += guard * ((0.129 - 0.118 * punch) * s + p.shift - fist.x);
     fist.y += guard * (head.y - 0.114 + s * 0.042 + 0.09 * punch - fist.y);
     fist.z += guard * (head.z - 0.253 + s * 0.054 - 0.408 * punch - fist.z);
     delta.subVectors(fist, shoulder);
