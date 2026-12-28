@@ -18,7 +18,7 @@ def prepare(reference):
     cache = SHOP / ".work"
     cache.mkdir(parents=True, exist_ok=True)
     for script in ("uniform.py", "marks.py", "mesh.py", "rig.py", "reference.py", "references.json",
-                   "human.py", "compress.mjs", "lod.mjs"):
+                   "human.py", "compress.mjs"):
         shutil.copyfile(source / script, SHOP / script)
     for pattern in ("base.obj", "default.mhskel", "default_weights.mhw", "*.target"):
         for path in (source / ".work").glob(pattern):
@@ -29,6 +29,7 @@ def main():
     prepare(Path(sys.argv[1]).resolve())
     sys.path.insert(0, str(SHOP))
     import uniform as cut
+    from reference import OUT
 
     glove = cut.Sleeve.hand_mesh
 
@@ -132,7 +133,10 @@ def main():
     cut.equipment = cut.dagger = empty
     for male in (False, True):
         cut.build(male)
-    subprocess.run(["node", SHOP / "lod.mjs", "uniform-f", "uniform-m"], check=True)
+    for name in ("hide", "hide-n", "hide-r"):
+        subprocess.run(["cwebp", "-quiet", "-q", "82", "-resize", "640", "0", OUT / f"{name}.webp",
+                        "-o", OUT / f"{name}-low.webp"], check=True)
+    subprocess.run(["node", ROOT / "scripts" / "uniform-lod.mjs", OUT], check=True)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,31 @@ const read = name => {
 
 await MeshoptDecoder.ready;
 const skeletons = new Map();
+const fullHands = new Map();
 let vertices = 0;
+
+// A low-detail hand must still have vertices on the flexing knuckles and
+// fingertips. Compare samples driven by the same joint on the same side.
+function checkHands(name, bones, joints, weights, coords) {
+  for (const [index, bone] of bones.entries()) {
+    if (!/^(Thumb|Fingers|Tips)[LR]$/.test(bone.name)) continue;
+    const points = [];
+    for (let i = 0; i < joints.length; i++) {
+      if (joints[i] !== index || weights[i] <= 127) continue;
+      const start = 3 * Math.floor(i / 4);
+      points.push(coords.subarray(start, start + 3));
+    }
+    const key = name.replace('-low.glb', '.glb') + '/' + bone.name;
+    assert.ok(points.length, key);
+    if (!name.endsWith('-low.glb')) fullHands.set(key, points);
+    else {
+      for (const [x, y, z] of fullHands.get(key)) {
+        const close = points.some(([a, b, c]) => (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 <= 0.013 ** 2);
+        assert.ok(close, key + ' missing a reduced sample within 13 mm');
+      }
+    }
+  }
+}
 
 function inspect(name, cut) {
   const bytes = read(name);
@@ -114,6 +138,7 @@ function inspect(name, cut) {
       const length = Math.hypot(normals[i], normals[i + 1], normals[i + 2]);
       if (Math.abs(length - 127) > 1.01) assert.fail(part + ' normal at ' + i / 4);
     }
+    if (mesh.name === 'Uniform') checkHands(name, bones, joints, weights, coords);
     if (mesh.name === 'Eyes') {
       const names = mesh.extras.targetNames;
       assert.deepEqual(new Set(names), new Set(['Glance', 'Look', 'Portrait']), part + ' gaze controls');
