@@ -1,4 +1,5 @@
 import { icon } from './glyphs';
+import { crest } from './emblem';
 import { utility } from './menus';
 import type { Run } from './stage';
 
@@ -22,7 +23,7 @@ export type Readout = {
 const pad = (key: string, html: string, more = '') => `<div data-pad="${key}" class="press ${more}">${html}</div>`;
 function buttons(run: Run) {
   if (run.kind === 'watch') return '';
-  const stick = '<div class="stick" data-pad="stick"><i></i></div>';
+  const stick = '<div class="stick" data-pad="stick"><i>' + crest() + '</i></div>';
   if (run.kind === 'walk') return stick + pad('guard', 'Guard', 'read');
   if (run.kind === 'outside') return stick;
   if (run.kind === 'sneak')
@@ -54,15 +55,17 @@ export class HUD {
     this.meter = -1;
     this.steel = '';
     this.root.innerHTML = `
-    <div class="hud-head"><small id="htitle">${run.title}</small><div id="htask"></div><div id="hnote"></div></div>
+    <div class="hud-head"><small id="htitle">${run.title}</small><div id="htask"></div><div id="hnote"></div><b id="halert"></b></div>
     <div class="hud-tools">
       ${run.kind === 'bout' ? utility('view', 'View', 'eye') : ''}
       ${run.reset ? utility('retry', 'Retry', 'replay') : ''}
       ${utility('pause', 'Pause', 'pause')}
     </div>
     <div class="sides"><div id="hyou"></div><div id="steel"></div><div id="hother"></div></div>
-    <div class="hinstruct"><b id="halert"></b><div id="htip"></div><div id="meter" hidden><i></i></div></div>
-    <div class="caption"><small id="hspeaker"></small><div id="hline"></div></div>
+    <div class="hinstruct">
+      <div class="caption"><small id="hspeaker"></small><span id="hline"></span></div>
+      <div id="htip"></div><div id="meter" hidden><i></i></div>
+    </div>
     <div class="touch">${buttons(run)}</div>
     <div class="rotate">${icon('turn')}Turn your device sideways</div>`;
     for (const el of this.root.querySelectorAll<HTMLElement>('[id]')) this.elements.set(el.id, el);

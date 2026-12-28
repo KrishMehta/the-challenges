@@ -355,7 +355,7 @@ export class Bout {
         reminder + ' · ' + (r.id === heavy ? `Sidestep ${k('side')} + ${k('evade')}` : `Time your guard ${k('guard')}`)
       );
     if (touch) {
-      if (me.drawn >= 0) return `${k('strike')} to cut · ${k('toss')} at range`;
+      if (me.drawn >= 0) return `${keycap('Cut')} up close · ${k('toss')} at range`;
       if (d.repeats > 1) return `${k('fake')} to draw a reaction`;
       if (me.blades.length && d.time < 3.8) return `${k('draw')} for steel · ${k('guard')} to block`;
       return `${k('guard')} to block · ${k('clinch')} up close`;

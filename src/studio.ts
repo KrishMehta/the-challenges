@@ -347,7 +347,9 @@ export class Studio {
     this.lens(this.yaw, this.focus, this.range, mix(1.404, still ? 2.57 : 2.206, z) + this.elevated, fov);
     const preview = state.shot === 'demo';
     const tall = camera.aspect <= 1;
-    const required = clearance(camera, d, preview && !tall ? 0.478 : 1, preview && tall ? 0.415 : 1);
+    const raised = !preview && state.shot === 'duel' ? z * (this.small ? 0.053 : 0.035) : 0;
+    const width = preview ? (tall ? 1 : 0.478) : this.small ? 0.82 : 1;
+    const required = clearance(camera, d, width, preview && tall ? 0.415 : 1 - 2 * raised);
     // A boot may enter the frame very quickly. Return more slowly to
     // the usual distance to avoid pumping with each step.
     this.room = this.cut ? required : Math.max(required, mix(this.room, required, alpha(3.1)));
@@ -355,6 +357,8 @@ export class Studio {
     if (preview) {
       if (tall) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.277, innerWidth, innerHeight);
       else camera.setViewOffset(innerWidth, innerHeight, -0.233 * innerWidth, 0, innerWidth, innerHeight);
+    } else if (raised > 0.001) {
+      camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * raised, innerWidth, innerHeight);
     }
     if (this.shake > 0 && !still) camera.position.x += Math.sin(state.time * 157) * this.shake;
     this.shake = Math.max(0, this.shake - dt * 0.27);
@@ -409,7 +413,7 @@ export class Studio {
         const height = 1.58 * f.scale;
         this.lens(
           state.yaw + sway * 0.036,
-          v(0, height - 0.161, 0),
+          v(0, height - 0.136 + 0.026 * clamp((c.aspect - 1.52) * 3.9), 0),
           2.02,
           height - 0.11 + 0.034 * sway,
           compact ? 37 : 24.38 * spread,
