@@ -4,6 +4,7 @@ import { clamp, mix, fist, ease as envelope, q as angles, sides, v as vec } from
 import { type Fighter, cadets } from '../game/fighters';
 import { heldBlade, sockets } from '../game/weapons';
 import { postures } from './posture';
+import { squint } from './rivals';
 
 const { abs, max, min, sqrt, sin, cos } = Math;
 const bindArm = 0.424;
@@ -257,18 +258,19 @@ export class Rig {
     );
     const flinch = max(0.63 * p.strain, 0.91 * envelope(0, 0.158, f.impact));
     const portrait = f.mode === 'view' ? postures[cadets[f.id].base] : null;
+    const lids = squint(f.id) ?? portrait?.squint ?? 0.045;
     for (const mesh of this.faces) {
       const keys = mesh.morphTargetDictionary!,
         weights = mesh.morphTargetInfluences!;
       const morph = (key: string, amount: number) => {
         if (keys[key] != null) weights[keys[key]] = amount;
       };
-      morph('Blink', max(blink, portrait?.squint ?? 0.045 + flinch));
+      morph('Blink', max(blink, lids, flinch));
       morph('Portrait', portrait ? 1 : 0);
       morph('Glance', 0.105 * Math.tanh(sin(t * 1.7) * 5));
       morph('Look', 0.08 * sin(t * 0.77));
       morph('Breathe', (0.14 + p.breath * 0.8) * (0.68 + 0.32 * cos(t * (2.86 + 1.33 * p.breath))));
-      morph('Smile', portrait?.smile ?? 0);
+      morph('Smile', f.id > 10 ? 0 : portrait?.smile ?? 0);
     }
   }
 }

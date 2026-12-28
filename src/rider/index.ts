@@ -7,6 +7,7 @@ import { dressHair } from './hair';
 import { cornea, skin, trainingKit } from './surface';
 import { createTailoring } from './proportions';
 import { presets } from './pose';
+import { bindings, refit } from './rivals';
 import { Rig } from './rig';
 import { cadets, type Fighter } from '../game/fighters';
 import { v } from '../game/frame';
@@ -105,42 +106,6 @@ function asset(name: string): Promise<THREE.Group> {
   return promise;
 }
 
-// Four original cadets use refitted features and dyes on the supplied topology.
-// Keep their geometry independent from the selectable portraits.
-function refit(node: THREE.SkinnedMesh, id: number) {
-  const [jaw, height, brow, crown] = [
-    [1.124, 0.945, 1.06, 0x5b3220],
-    [0.947, 1.039, 0.954, 0xa94c37],
-    [1.096, 1.013, 0.961, 0x644132],
-    [0.926, 1.073, 1.036, 0x865644]
-  ][id - 11];
-  const geo = node.geometry.clone(),
-    p = geo.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const t = THREE.MathUtils.smoothstep(p.getY(i), 1.474, 1.571);
-    const scale = THREE.MathUtils.lerp(jaw, brow, THREE.MathUtils.smoothstep(p.getY(i), 1.56, 1.656));
-    const z = p.getZ(i);
-    p.setXYZ(
-      i,
-      p.getX(i) * (1 + t * (scale - 1)),
-      p.getY(i) + (p.getY(i) - 1.599) * (height - 1) * t,
-      z + (0.98 - scale) * t * z
-    );
-  }
-  node.geometry = geo;
-  if (node.name === 'Hair' || node.name === 'Brow' || node.name === 'Face') {
-    const mat = (node.material as THREE.MeshStandardMaterial).clone();
-    if (node.name === 'Face') {
-      mat.color.multiply(new THREE.Color(id === 11 ? 0xe2b49c : 0xf4decf));
-      skin(mat);
-    } else {
-      mat.color.multiply(new THREE.Color(crown).multiplyScalar(id === 11 ? 1.25 : 3.13));
-      if (node.name === 'Hair') dressHair(mat);
-    }
-    node.material = mat;
-  }
-}
-
 export async function loadFighter(id: number, background = false, light = false) {
   const { base, name } = cadets[id];
   const [uniform, head] = await Promise.all([
@@ -170,6 +135,7 @@ export async function loadFighter(id: number, background = false, light = false)
     if (!(part instanceof THREE.SkinnedMesh)) return;
     if (part.skeleton !== skeleton) part.bind(skeleton, part.bindMatrix);
     part.geometry = tailoring.fit(part);
+    if (id > 10 && part.name.startsWith('Kit')) bindings(part.geometry, id);
     part.castShadow = !background && !['Eyes', 'Brow', 'Lashes'].includes(part.name);
     part.receiveShadow = true;
     part.boundingSphere = new THREE.Sphere(v(0, 0.93, 0), 2.45);
@@ -231,10 +197,7 @@ export async function loadFighter(id: number, background = false, light = false)
       group.removeFromParent();
       skeleton.dispose();
       tailoring.dispose();
-      for (const part of unique) {
-        part.geometry.dispose();
-        if (['Face', 'Hair', 'Brow'].includes(part.name)) (part.material as THREE.Material).dispose();
-      }
+      for (const part of unique) part.geometry.dispose();
       release();
       group.clear();
     }
