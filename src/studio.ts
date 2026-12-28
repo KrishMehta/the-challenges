@@ -2,12 +2,13 @@ import * as T from 'three';
 
 import type { Duel } from './game/duel';
 import type { Fighter } from './game/fighters';
-import { clamp, delta, ease, front, ground, heading, mix, right, v } from './game/frame';
+import { clamp, delta, ease, front, heading, mix, right, v } from './game/frame';
 import { riseTime } from './game/grapple';
 import { loadFighter, type Model } from './rider';
 import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
+import { contactShadows } from './world/contact';
 import { desk } from './world/ledger';
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
@@ -27,51 +28,6 @@ export function frame(): SceneFrame {
   return { shot: 'home', cast: [], mood: 'day', time: 0, zoom: 0.26, progress: 0, yaw: 0 };
 }
 
-function footprint() {
-  const pixels = new Uint8Array(64 * 64 * 4);
-  for (let n = 0; n < 4096; n++) {
-    const x = ((n % 64) - 31.5) / 32,
-      y = (Math.floor(n / 64) - 31.5) / 32;
-    pixels.set([21, 14, 16, Math.round(255 * clamp(1 - Math.hypot(x, y)) ** 1.55)], n * 4);
-  }
-  const map = new T.DataTexture(pixels, 64, 64);
-  map.magFilter = map.minFilter = T.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-const footprintMap = footprint();
-const patch = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-function contact() {
-  const shade = new T.MeshBasicMaterial({ map: footprintMap, transparent: true, depthWrite: false });
-  const spots = [new T.Mesh(patch, shade), new T.Mesh(patch, shade), new T.Mesh(patch, shade)];
-  const group = new T.Group();
-  group.add(...spots);
-  return {
-    group,
-    update(f: Fighter, outside: boolean) {
-      for (const [i, spot] of spots.entries()) {
-        const pt = i < 2 ? f.form.feet[i].point : f.form.hip;
-        const floor = outside ? 0 : ground(pt);
-        const strength = clamp(1 - (pt.y - floor - (i === 2 ? 0.16 : 0.084)) * (i === 2 ? 1.03 : 4.9));
-        spot.position.copy(pt);
-        spot.position.y = floor + 0.007;
-        if (i === 2) {
-          spot.scale.set(0.56 + strength * 0.681, 1, 0.69 + strength * 0.76);
-          spot.rotation.y = f.yaw;
-        } else {
-          spot.quaternion.copy(f.form.feet[i].rotation);
-          const toe = v(0, 0, -1).applyQuaternion(spot.quaternion);
-          spot.rotation.set(0, Math.atan2(-toe.x, -toe.z), 0);
-          spot.scale.set(0.192 + strength * 0.27, 1, 0.27 + strength * 0.39);
-          spot.position.addScaledVector(toe.setY(0), 0.061);
-        }
-        spot.visible = strength > 0.024;
-      }
-      group.position.z = outside ? 4 : 0;
-    }
-  };
-}
-
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const bladeUp = v(0, 1, 0);
 const graphics = ['low', 'medium', 'high'];
@@ -86,7 +42,7 @@ export class Studio {
   private arriving?: Promise<Mountains>;
   private active: Model[] = [];
   private stock = new Map<string, Promise<Model>>();
-  private shadows = Array.from({ length: 7 }, contact);
+  private shadows = contactShadows();
   private knives = Array.from({ length: 6 }, dagger);
   private serial = 0;
   private quality = 2;
@@ -249,12 +205,16 @@ export class Studio {
     this.onField = outside;
     this.active = models;
     const scene = outside ? this.outdoors!.scene : this.hallScene;
-    for (const [i, m] of models.entries()) {
+    scene.add(this.shadows.mesh);
+    for (const m of models) {
       scene.add(m.group);
       m.showHead(true);
-      scene.add(this.shadows[i].group);
+      if (m.background) {
+        m.group.traverse(part => {
+          if (part.name === 'Uniform') part.castShadow = true;
+        });
+      }
     }
-    this.shadows.slice(models.length).forEach(sh => sh.group.removeFromParent());
     this.loaded = true;
     this.first = false;
     this.orbit = 0;
@@ -450,6 +410,7 @@ export class Studio {
       this.desk.update(state.time, state.shot === 'list');
     }
     this.keyFrame++;
+    this.shadows.start(outside);
     for (const [i, model] of this.active.entries()) {
       const a = state.cast[i],
         f = a.fighter;
@@ -460,14 +421,13 @@ export class Studio {
           .add(v(0, 1, lifted))
           .distanceTo(this.camera.position) < 1.342;
       model.group.visible = !a.invisible && (!a.extra || !close || outside);
-      const sh = this.shadows[i];
-      sh.group.visible = model.group.visible;
       if (!model.group.visible) continue;
-      if (!outside && a.extra && this.keyFrame % (this.quality ? 2 : 4) && dt > 0) continue;
-      model.showHead(!(this.first && i === 0));
-      model.update(f);
-      model.group.position.z += lifted;
-      sh.update(f, outside);
+      if (outside || !a.extra || !dt || this.keyFrame % (this.quality ? 2 : 4) === 0) {
+        model.showHead(!(this.first && i === 0));
+        model.update(f);
+        model.group.position.z += lifted;
+      }
+      this.shadows.rider(f, model);
     }
     for (const [i, knife] of this.knives.entries()) {
       const a = state.duel?.loose[i];
@@ -476,6 +436,7 @@ export class Studio {
       knife.position.copy(a.p);
       knife.quaternion.setFromUnitVectors(bladeUp, a.axis);
     }
+    this.shadows.finish(state.duel?.loose);
     this.renderer.render(outside ? this.outdoors!.scene : this.hallScene, this.camera);
   }
 }

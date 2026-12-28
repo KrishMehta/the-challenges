@@ -90,6 +90,10 @@ export class Rig {
     this.faces = meshes.filter(mesh => !!mesh.morphTargetInfluences);
   }
 
+  position(name: string): Readonly<Vector3> {
+    return this.bones[name].position;
+  }
+
   update(f: Fighter) {
     const b = this.bones,
       p = f.form,
