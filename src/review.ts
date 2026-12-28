@@ -14,6 +14,7 @@ export class Review {
   private running: boolean;
   private cursor = 0;
   private lastTick = -1;
+  private start: number;
 
   constructor(bout: Bout, reduced: boolean) {
     this.exchange = bout.exchange;
@@ -23,6 +24,7 @@ export class Review {
     const duel = this.exchange.view;
     this.exchange.seek(this.cursor);
     const view = bout.setting.frame;
+    this.start = Math.max(0, view.time - this.exchange.last * step);
     this.setting = {
       frame: {
         ...view,
@@ -30,7 +32,7 @@ export class Review {
         duel,
         zoom: 0,
         yaw: 0,
-        time: this.cursor * step,
+        time: this.start + this.cursor * step,
         cast: [{ fighter: duel.you }, { fighter: duel.rival }, ...view.cast.slice(2)]
       },
       track: 'pause',
@@ -122,7 +124,7 @@ export class Review {
         this.controls();
       }
     }
-    this.setting.frame.time = this.cursor * step;
+    this.setting.frame.time = this.start + this.cursor * step;
     const tick = Math.round(this.cursor);
     if (tick === this.lastTick) return;
     this.lastTick = tick;

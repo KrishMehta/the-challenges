@@ -223,7 +223,9 @@ export class Studio {
     }
     if (book || list) this.desk!.open(book ? state.week! : 0);
     else if (this.desk) this.desk.hall.visible = false;
-    this.debris.clear();
+    // Results and review share one live bout. Keep its contact particles
+    // until leaving that bout, including when opening the same review twice.
+    if (state.shot !== 'review' && state.shot !== 'result') this.debris.clear();
     this.onField = outside;
     this.active = models;
     const scene = outside ? this.outdoors!.scene : this.hallScene;
@@ -283,7 +285,8 @@ export class Studio {
     this.orbit = this.elevated = this.manual = 0;
   }
   contact(duel: Duel, event: Event) {
-    if (this.quality && !this.prefs.motion) this.debris.cue(duel, event);
+    if (this.quality && !this.prefs.motion)
+      this.debris.cue(duel, event, this.previous === 'duel' ? duel.time : undefined);
   }
   hit(n: number) {
     if (!this.prefs.motion) this.shake = Math.max(this.shake, 0.018 * n);
@@ -526,7 +529,8 @@ export class Studio {
         this.desk!.patrolAt(state.time, watch.points.hands[1].fist, watch.yaw, this.prefs.motion);
       }
     }
-    this.debris.update(dt, this.pixelHeight, this.quality > 0 && !this.prefs.motion);
+    const recorded = state.shot === 'review' || state.shot === 'result' || state.shot === 'duel';
+    this.debris.update(dt, this.pixelHeight, this.quality > 0 && !this.prefs.motion, recorded ? state.time : undefined);
     this.keyFrame++;
     this.shadows.start(outside);
     for (const [i, model] of this.active.entries()) {

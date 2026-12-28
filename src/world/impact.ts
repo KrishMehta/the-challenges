@@ -7,7 +7,9 @@ import { sequence } from './hall/masonry';
 // Short-lived particles in world space. The drill, training dummy and campaign
 // all use the same contacts. There are no sparks on unarmed parries or misses.
 export function impacts() {
-  const count = 128;
+  // Keep the positions and velocities from the last exchange. The shader
+  // integrates from the recorded birth time, so scrubbing requires no reseeding.
+  const count = 1024;
   const start = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage);
   const velocity = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage);
   const event = new T.BufferAttribute(new Float32Array(count * 4), 4).setUsage(T.DynamicDrawUsage);
@@ -15,6 +17,7 @@ export function impacts() {
   geometry.setAttribute('position', start);
   geometry.setAttribute('velocity', velocity);
   geometry.setAttribute('event', event);
+  geometry.setDrawRange(0, 0);
   const time = { value: 0 },
     height = { value: 0 };
   const material = new T.ShaderMaterial({
@@ -76,6 +79,8 @@ export function impacts() {
   points.visible = false;
   const random = sequence(5483);
   let index = 0,
+    used = 0,
+    begin = Infinity,
     end = 0;
   function spawn(source: T.Vector3, drift: T.Vector3, n: number, width: number, kind: number) {
     for (let i = 0; i < n; i++) {
@@ -97,8 +102,11 @@ export function impacts() {
       end = Math.max(end, time.value + duration);
     }
     start.needsUpdate = velocity.needsUpdate = event.needsUpdate = true;
+    geometry.setDrawRange(0, (used = Math.min(used + n, count)));
+    begin = Math.min(begin, time.value);
   }
-  function cue(d: Duel, e: Event) {
+  function cue(d: Duel, e: Event, tickTime = time.value) {
+    time.value = tickTime;
     const who = e.by;
     if (e.kind === 'fall') {
       const under = d.other(who).points;
@@ -119,13 +127,15 @@ export function impacts() {
       spawn(head, direction, Math.round(e.value * 21), 0.105, 2);
     }
   }
-  function update(dt: number, pixels: number, enabled: boolean) {
-    time.value += dt;
+  function update(dt: number, pixels: number, enabled: boolean, timestamp = time.value + dt) {
+    time.value = timestamp;
     height.value = pixels;
-    points.visible = enabled && time.value < end;
+    points.visible = enabled && timestamp >= begin && timestamp < end;
   }
   function clear() {
-    time.value = end + 0.01;
+    time.value = end = index = used = 0;
+    begin = Infinity;
+    geometry.setDrawRange(0, 0);
     points.visible = false;
   }
   return { points, cue, update, clear };

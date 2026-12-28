@@ -67,3 +67,25 @@ test('the mat stays clean on a miss or a reset and dust stops with reduced motio
   fx.update(0.01, 900, true);
   assert.equal(fx.points.visible, false);
 });
+
+test('the same fall particles survive a rewind, a pause and a second review until reset', () => {
+  const d = new Duel({ opponent: 11 });
+  const fx = impacts();
+  fx.cue(d, { kind: 'fall', by: d.you, value: 1 }, 12.25);
+  const { geometry, material } = fx.points;
+  assert.equal(geometry.drawRange.count, 60);
+  const positions = geometry.getAttribute('position').array.slice();
+  const launches = geometry.getAttribute('velocity').array.slice();
+  for (const t of [13.5, 12.41, 12.41, 12, 12.41, 17.8]) {
+    fx.update(0.029, 900, true, t);
+    assert.equal(fx.points.visible, t === 12.41);
+    assert.equal(material.uniforms.time.value, t);
+    assert.equal(geometry.getAttribute('event').getX(0), 12.25);
+    assert.deepEqual(geometry.getAttribute('position').array, positions);
+    assert.deepEqual(geometry.getAttribute('velocity').array, launches);
+  }
+  fx.clear();
+  fx.update(0, 900, true, 12.41);
+  assert.equal(geometry.drawRange.count, 0);
+  assert.equal(fx.points.visible, false);
+});
