@@ -10,10 +10,12 @@ import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
 import { createLens } from './world/lens';
-import { desk } from './world/ledger';
+
+type Desk = Awaited<ReturnType<typeof import('./world/ledger').desk>>;
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
-export type Shot = 'home' | 'view' | 'walk' | 'list' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
+export type Shot =
+  'home' | 'view' | 'walk' | 'list' | 'book' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
 export type Cast = { fighter: Fighter; extra?: boolean; invisible?: boolean };
 export type SceneFrame = {
   shot: Shot;
@@ -21,6 +23,7 @@ export type SceneFrame = {
   mood: HallMood;
   time: number;
   duel?: Duel;
+  week?: number;
   zoom: number;
   progress: number;
   yaw: number;
@@ -39,7 +42,8 @@ export class Studio {
   readonly hallScene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(38, 1, 0.045, 135);
   private hall = createHall(this.hallScene);
-  private desk = desk();
+  private desk?: Desk;
+  private furniture?: Promise<Desk>;
   private outdoors?: Mountains;
   private arriving?: Promise<Mountains>;
   private active: Model[] = [];
@@ -83,7 +87,7 @@ export class Studio {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.optics = createLens(this.renderer);
-    this.hallScene.add(this.desk.group, ...this.knives);
+    this.hallScene.add(...this.knives);
     this.resize();
   }
 
@@ -131,6 +135,20 @@ export class Studio {
     }
     this.measure.length = 0;
     this.since = 0;
+  }
+
+  private prepareDesk() {
+    return (this.furniture ??= import('./world/ledger')
+      .then(m => m.desk(this.hall.timber))
+      .then(d => {
+        this.desk = d;
+        this.hallScene.add(d.hall);
+        return d;
+      })
+      .catch(e => {
+        this.furniture = undefined;
+        throw e;
+      }));
   }
 
   prepareOutside() {
@@ -197,7 +215,14 @@ export class Studio {
     const outside = state.shot === 'outside';
     const preview = (state.shot === 'home' || state.shot === 'walk') && !this.lobbyReady;
     const { work, wanted } = this.cast(state, preview);
-    const [models] = await Promise.all([work, this.hall.ready, outside ? this.prepareOutside() : null]);
+    const book = state.shot === 'book',
+      list = state.shot === 'list';
+    const [models] = await Promise.all([
+      work,
+      this.hall.ready,
+      outside ? this.prepareOutside() : null,
+      book || list ? this.prepareDesk() : null
+    ]);
     if (serial !== this.serial) return false;
     for (const a of this.active) a.group.removeFromParent();
     for (const k of this.stock.keys()) {
@@ -209,6 +234,8 @@ export class Studio {
       );
       this.stock.delete(k);
     }
+    if (book || list) this.desk!.open(book ? state.week! : 0);
+    else if (this.desk) this.desk.hall.visible = false;
     this.onField = outside;
     this.active = models;
     const scene = outside ? this.outdoors!.scene : this.hallScene;
@@ -440,13 +467,23 @@ export class Studio {
     if (!this.loaded || state.cast.length !== this.active.length) return;
     this.adaptive(dt);
     this.motionTime += dt;
+    if (state.shot === 'book') {
+      const desk = this.desk!;
+      desk.read(this.camera, this.prefs.motion ? 0 : this.motionTime);
+      if (this.optics && this.quality) this.optics.render(desk.scene, this.camera, state, false);
+      else this.renderer.render(desk.scene, this.camera);
+      return;
+    }
     const outside = this.onField;
     if (outside)
       this.outdoors!.update(dt, this.motionTime, this.camera, state.progress, this.quality, this.prefs.motion);
     else {
       this.shoot(state, dt);
       this.hall.update(dt, this.motionTime, this.camera, this.quality, state.mood, state.duel?.reaction ?? 0);
-      this.desk.update(state.time, state.shot === 'list');
+      if (state.shot === 'list') {
+        const watch = state.cast[1].fighter;
+        this.desk!.patrolAt(state.time, watch.points.hands[1].fist, watch.yaw, this.prefs.motion);
+      }
     }
     this.keyFrame++;
     this.shadows.start(outside);

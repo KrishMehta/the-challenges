@@ -131,5 +131,5 @@ export function createHall(scene: T.Scene) {
     cadets?.(dt, timeSeconds, camera, quality, mood === 'quiet', reaction);
   }
   lighting(1, 0);
-  return { group, ready, update };
+  return { group, ready, update, timber: maps.timber };
 }

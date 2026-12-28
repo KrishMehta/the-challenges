@@ -245,6 +245,11 @@ export function results(c: Campaign) {
 }
 
 export function conversation(c: Campaign) {
+  if (c.at === 'book') {
+    const reading = tableau('book', [], 'night');
+    reading.frame.week = c.week;
+    return reading;
+  }
   const friend = c.at === 'sawyer' ? 3 : 1;
   const opponent =
     c.at === 'debrief'

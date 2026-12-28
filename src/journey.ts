@@ -5,7 +5,7 @@ import { absent, cadets, first, imogen, neutral, xaden, type Fighter, type Input
 import { clamp, heading, step, v } from './game/frame';
 import { fadeFrom } from './game/motion';
 import { Opponent } from './game/opponent';
-import { exposed, lectern, look, patrol, place, shift, walk, walkTo, watchDuration } from './game/venue';
+import { exposed, lectern, look, patrol, place, shift, sight, walk, walkTo, watchDuration } from './game/venue';
 import { labels, type Device } from './input';
 import { foley, keycap } from './mat';
 import type { Stage, Setting } from './stage';
@@ -193,7 +193,7 @@ export function sneak(stage: Stage): Setting {
         me.pos.x = clamp(me.pos.x, -3.38, 3.38);
         separate(me, watch);
         walk(watch, 0, 0, shift(view.time));
-        reading = me.pos.distanceTo(lectern) < 1.26;
+        reading = me.pos.distanceTo(lectern) < sight.reach;
         if (exposed(me.pos, view.time)) {
           const still = me.vel.length() < 0.14;
           seen += step * (hold ? (still ? -0.35 : 0.38) : 1.525);

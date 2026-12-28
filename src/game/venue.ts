@@ -48,7 +48,11 @@ export const lectern = v(0, 0, -3.92);
 export const patrol = v(-2.71, 0, -1.42);
 export const shift = (time: number) => -Math.PI / 2 + 0.97 * Math.cos(time * 1.249);
 export const watchDuration = 16;
+export const sight = { radius: 5.48, near: 0.79, angle: 0.443, reach: 1.26 };
 export function exposed(p: ReturnType<typeof v>, time: number) {
   const distance = p.distanceTo(patrol);
-  return distance < 0.79 || (distance < 5.48 && Math.abs(delta(heading(patrol, p) - shift(time))) < 0.443);
+  return (
+    distance < sight.near ||
+    (distance < sight.radius && Math.abs(delta(heading(patrol, p) - shift(time))) < sight.angle)
+  );
 }

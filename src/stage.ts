@@ -20,7 +20,11 @@ export interface Run {
   hud: (device: Device, hints: boolean) => Readout;
 }
 export type Setting = { frame: SceneFrame; track: Scene; run?: Run; idle?: (dt: number) => void };
-export function tableau(shot: 'view' | 'talk' | 'portrait' | 'home', cast: Fighter[], track: Scene = 'menu'): Setting {
+export function tableau(
+  shot: 'view' | 'talk' | 'portrait' | 'book' | 'home',
+  cast: Fighter[],
+  track: Scene = 'menu'
+): Setting {
   const scene = frame();
   scene.shot = shot;
   scene.mood = track === 'night' ? 'night' : 'day';

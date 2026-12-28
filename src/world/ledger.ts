@@ -1,99 +1,221 @@
 import * as T from 'three';
 
-import { lectern, patrol, shift } from '../game/venue';
+import { clamp, v } from '../game/frame';
+import { lectern, patrol, shift, sight } from '../game/venue';
+import { bronze, candle, halo, surface, workshop, writingDesk } from './desk';
 
-export function desk() {
-  const group = new T.Group(),
-    table = new T.Group();
-  table.position.copy(lectern);
-  group.add(table);
-  const map = new T.TextureLoader().load(import.meta.env.BASE_URL + 'hall/timber.webp');
-  map.colorSpace = T.SRGBColorSpace;
-  const timber = new T.MeshStandardMaterial({ map, color: 0x67442b, roughness: 0.71 });
-  const brass = new T.MeshStandardMaterial({ color: 0xd5a967, metalness: 0.41, roughness: 0.47 });
-  const cover = new T.MeshStandardMaterial({ color: 0x52271e, roughness: 0.56 });
-  const parchment = new T.MeshStandardMaterial({ color: 0xe6d498, roughness: 0.98, emissive: 0x372814 });
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, mat: T.Material) {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-    m.castShadow = m.receiveShadow = true;
-    m.position.set(x, y, z);
-    table.add(m);
-    return m;
-  }
-  box(0, 0.911, 0, 1.72, 0.096, 0.753, timber);
-  box(0, 0.744, 0, 1.621, 0.236, 0.636, timber);
-  for (const x of [-0.739, 0.739]) {
-    for (const z of [-0.264, 0.264]) {
-      box(x, 0.36, z, 0.086, 0.816, 0.086, timber);
-      box(x, 0.116, z, 0.099, 0.049, 0.099, brass);
-    }
-    box(x, 0.196, 0, 0.075, 0.071, 0.476, timber);
-  }
-  box(0, 0.24, 0, 1.545, 0.068, 0.071, timber);
-  box(0, 0.982, 0, 0.648, 0.037, 0.471, cover);
-  for (const s of [-1, 1]) {
-    box(s * 0.146, 1.019, 0, 0.291, 0.064, 0.422, parchment).rotation.z = s * 0.083;
-    for (let i = 0; i < 8; i++)
-      box(s * 0.156, 1.068, i * 0.04 - 0.13, 0.172 + 0.026 * Math.cos(i), 0.002, 0.004, cover).rotation.z = s * 0.081;
-  }
-  for (let j = 0; j < 3; j++)
-    box(-0.51, 0.998 + j * 0.063, -0.094, 0.281, 0.061, 0.39, j === 1 ? timber : cover).rotation.y = -0.18 + j * 0.276;
-  const fire = new T.MeshBasicMaterial({ color: 0xffdfa1 });
-  const candle = new T.Mesh(new T.CylinderGeometry(0.039, 0.048, 0.21, 10), parchment);
-  candle.position.set(0.532, 1.06, -0.055);
-  table.add(candle);
-  box(0.529, 0.974, -0.055, 0.189, 0.026, 0.161, brass);
-  const flame = new T.Mesh(new T.SphereGeometry(0.022, 10, 6), fire);
-  flame.position.set(0.534, 1.204, -0.055);
-  table.add(flame);
-  const ring = new T.Mesh(
-    new T.RingGeometry(0.831, 0.846, 66),
-    new T.MeshBasicMaterial({ color: 0xfdcf78, transparent: true, opacity: 0.68, depthWrite: false })
+function watchLamp() {
+  const lamp = new T.Group(),
+    brass = bronze();
+  const shop = workshop();
+  shop.turned(
+    brass,
+    0,
+    0,
+    0,
+    [
+      [0, -0.349],
+      [0.097, -0.349],
+      [0.099, -0.327],
+      [0.064, -0.304],
+      [0.065, -0.282],
+      [0, -0.282]
+    ],
+    8
   );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.019, 0.479);
-  table.add(ring);
-  const lantern = new T.Group();
-  lantern.position.copy(patrol);
-  const wedge = new T.CircleGeometry(5.48, 42, Math.PI / 2 - 0.445, 0.89);
-  const glow = new T.Mesh(
-    wedge,
+  shop.turned(
+    brass,
+    0,
+    0,
+    0,
+    [
+      [0, -0.168],
+      [0.096, -0.168],
+      [0.096, -0.157],
+      [0.038, -0.126],
+      [0.037, -0.112],
+      [0.023, -0.092],
+      [0, -0.092]
+    ],
+    8
+  );
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    shop.rod(
+      brass,
+      v(0.072 * Math.cos(a), -0.33, 0.072 * Math.sin(a)),
+      v(0.085 * Math.cos(a), -0.167, 0.085 * Math.sin(a)),
+      0.007
+    );
+  }
+  shop.part(new T.TorusGeometry(0.059, 0.008, 7, 27), brass, 0, -0.047, 0);
+  shop.finish(lamp);
+  const pane = new T.Mesh(
+    new T.CylinderGeometry(0.073, 0.064, 0.128, 12),
+    new T.MeshBasicMaterial({ color: new T.Color(4.8, 2.97, 1.22) })
+  );
+  const glow = halo(0.99);
+  glow.material.opacity = 0.63;
+  const light = new T.PointLight(0xffae58, 1.48, 1.91);
+  for (const source of [pane, glow, light]) {
+    source.position.y = -0.225;
+    lamp.add(source);
+  }
+  return lamp;
+}
+
+// The watch sweeps a sector from his stance, independent of the arm swing.
+// Its width and falloff end exactly at the test used by exposed().
+function watchLight() {
+  const patch = new T.PlaneGeometry(sight.radius * 2, sight.radius * 2);
+  const light = new T.Mesh(
+    patch,
     new T.ShaderMaterial({
-      vertexShader:
-        'varying vec2 st; void main(){st=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec2 st;
-      void main(){
-        float d = length(st);
-        float edge=1.-smoothstep(.29,.445,abs(atan(st.x,st.y)));
-        float strength=(1.-smoothstep(.5,5.5,d))*.38+.065;
-        gl_FragColor=vec4(1.,.667,.301,(.4+.6*edge)*strength);
+      uniforms: { limit: { value: v(sight.radius, sight.near, sight.angle) } },
+      vertexShader: `
+      varying vec2 st;
+      void main() {
+        st = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }
+    `,
+      fragmentShader: `
+      varying vec2 st;
+      uniform vec3 limit;
+      void main() {
+        float d=length(st);
+        float a=abs(atan(st.x,st.y));
+        if (d>limit.x || (a>limit.z && d>limit.y)) discard;
+        float sector=1.-smoothstep(limit.z*.79,limit.z,a);
+        float core=1.-smoothstep(.08,limit.y,d);
+        float end=1.-smoothstep(limit.x*.61,limit.x,d);
+        float penumbra=(1.-smoothstep(.0,limit.x,d))*.34+.082;
+        float glow=(.55*core + (d>limit.y||a<limit.z ? .26+.74*sector : .0)*penumbra)*(.4+.6*end);
+        gl_FragColor=vec4(1.41,.661,.178,glow);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
       transparent: true,
-      blending: T.AdditiveBlending,
-      depthWrite: false
+      depthWrite: false,
+      blending: T.AdditiveBlending
     })
   );
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.013;
-  const light = new T.Mesh(new T.CylinderGeometry(0.068, 0.074, 0.168, 8), fire);
-  light.position.set(0.338, 0.741, -0.162);
-  lantern.add(light, glow);
-  for (const y of [0.636, 0.843]) {
-    const end = new T.Mesh(new T.CylinderGeometry(0.071, 0.091, 0.056, 8), brass);
-    end.position.copy(light.position);
-    end.position.y = y;
-    lantern.add(end);
+  light.rotation.x = -Math.PI / 2;
+  light.position.y = 0.012;
+  const beam = new T.Group();
+  beam.position.copy(patrol);
+  beam.add(light);
+  return beam;
+}
+
+function readingRoom() {
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x100b0c);
+  const moon = new T.DirectionalLight(0x9fcaff, 1.48);
+  moon.position.set(-0.32, 1.38, -0.21);
+  const room = new T.HemisphereLight(0xeed3bd, 0x965b40, 0.74);
+  const edge = new T.DirectionalLight(0x8aaeff, 1.53);
+  edge.position.set(-0.63, 0.56, -0.85);
+  const glow = new T.SpotLight(0xffc16d, 0.78, 1.49, 1.25, 0.61);
+  glow.position.copy(candle).add(v(-0.039, 0.047, 0.023));
+  glow.target.position.set(0.014, surface, 0);
+  glow.castShadow = true;
+  glow.shadow.mapSize.set(1024, 1024);
+  glow.shadow.camera.near = 0.032;
+  glow.shadow.camera.far = 1.49;
+  glow.shadow.normalBias = 0.00061;
+  glow.shadow.bias = -0.00019;
+  glow.shadow.radius = 2.6;
+  scene.add(moon, edge, room, glow, glow.target);
+  return { scene, glow };
+}
+
+export async function desk(timber: T.Texture) {
+  // The words are painted with the same type as the readable margin note.
+  await Promise.allSettled([
+    document.fonts.load('600 48px "Cinzel Variable"'),
+    document.fonts.load('italic 48px "Crimson Pro Variable"')
+  ]);
+  const reading = readingRoom();
+  const table = writingDesk(timber);
+  const hall = new T.Group();
+  hall.visible = false;
+  const lamp = watchLamp(),
+    beam = watchLight();
+  const arc = new T.Mesh(
+    new T.RingGeometry(sight.reach - 0.016, sight.reach, 96, 1, -2.76, 2.38),
+    new T.MeshBasicMaterial({ color: 0xffd491, transparent: true, opacity: 0.76, depthWrite: false })
+  );
+  arc.rotation.x = -Math.PI / 2;
+  arc.position.copy(lectern);
+  arc.position.y = 0.018;
+  const lantern = new T.PointLight(0xffb152, 1.11, 2.51);
+  lantern.position.copy(candle).add(lectern);
+  hall.add(lamp, beam, arc, lantern);
+  const aura = halo(0.32);
+  aura.position.copy(candle);
+  const fire = new T.Mesh(
+    new T.LatheGeometry(
+      [
+        [0, -0.026],
+        [0.006, -0.022],
+        [0.009, -0.014],
+        [0.009, -0.005],
+        [0.005, 0.007],
+        [0, 0.024]
+      ].map(([r, y]) => new T.Vector2(r, y)),
+      16
+    ),
+    new T.MeshBasicMaterial({ color: new T.Color(5.5, 3.6, 1.18) })
+  );
+  fire.position.copy(candle);
+  table.group.add(fire, aura);
+
+  function light(t: number) {
+    const wave = 0.53 * Math.sin(t * 13) + 0.21 * Math.sin(t * 23) + 0.25 * Math.sin(t * 5);
+    fire.rotation.z = wave * 0.21;
+    fire.scale.y = 1 + 0.13 * wave;
+    aura.material.opacity = 0.79 + 0.08 * wave;
+    lantern.intensity = 1.12 + 0.13 * wave;
+    reading.glow.intensity = 0.678 + 0.045 * wave;
   }
-  group.add(lantern);
-  group.visible = false;
-  return {
-    group,
-    update(t: number, visible: boolean) {
-      group.visible = visible;
-      if (!visible) return;
-      lantern.rotation.y = shift(t);
-      flame.scale.y = 1.81 + 0.26 * Math.sin(t * 18);
-      ring.material.opacity = 0.64 + 0.22 * Math.cos(t * 3);
-    }
-  };
+  function open(week: number) {
+    hall.visible = week === 0;
+    const dest = week === 0 ? hall : reading.scene;
+    dest.add(table.group);
+    if (week) table.group.position.set(0, 0, 0);
+    else table.group.position.copy(lectern);
+    table.open(week);
+  }
+  function read(camera: T.PerspectiveCamera, t: number) {
+    const { aspect } = camera;
+    const tall = aspect <= 1;
+    camera.near = 0.029;
+    camera.far = 3.1;
+    camera.zoom = 1;
+    camera.fov = tall ? clamp(44 / aspect, 47, 103) : 44.7 * clamp(1.61 / aspect, 0.87, 1.54);
+    camera.position.set(0.018 + 0.021 * Math.sin(t * 0.121), surface + 0.683, 0.526 + 0.017 * Math.sin(t * 0.194));
+    camera.lookAt(0, surface + 0.078, 0.041);
+    const offset = tall ? 0 : 0.236 - 0.036 * clamp(aspect - 1.75);
+    camera.setViewOffset(
+      innerWidth,
+      innerHeight,
+      -innerWidth * offset,
+      tall ? innerHeight * 0.279 : 0,
+      innerWidth,
+      innerHeight
+    );
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    light(t);
+  }
+  function patrolAt(time: number, fist: T.Vector3, yaw: number, still: boolean) {
+    lamp.position.copy(fist);
+    lamp.rotation.y = yaw;
+    lamp.rotation.z = still ? 0 : 0.077 * Math.sin(time * 2.55);
+    beam.rotation.y = shift(time);
+    arc.material.opacity = still ? 0.78 : 0.72 + 0.17 * Math.cos(time * 2.81);
+    light(still ? 0 : time);
+  }
+  return { hall, scene: reading.scene, open, read, patrolAt };
 }
