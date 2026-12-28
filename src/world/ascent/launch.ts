@@ -2,8 +2,8 @@ import * as T from 'three';
 
 import { A, Batch, random, V, type Kit, type XYZ } from './kit';
 import { cliffX, vegetation } from './cliff';
-import { flagTexture, makeFlag, updateFlags, type Flag } from './cloth';
-import { TAU, mix } from './layout';
+import { standardCloth, makeFlag, updateFlags, type Flag } from './cloth';
+import { TAU, mix, posts } from './layout';
 
 // The launch court and first axle share the dimensions of the supplied course.
 const LOG_FROM = 3,
@@ -105,15 +105,47 @@ function platform(b: Batch, kit: Kit) {
     );
     const xx = x + w / 2 - 0.3;
     if (z > 1.1) {
-      b.box('stone', [xx, 0.14, z], [0.58, 0.46, 0.79], 0.055, pick(rand));
-      b.box('stone', [xx, 0.44, z], [0.67, 0.16, 0.814], 0.027, pick(rand));
+      b.box(
+        'granite',
+        [xx, 0.14, z],
+        [0.58, 0.46, 0.79],
+        0.055,
+        pick(rand),
+        [0, 0, 0],
+        [0.55, 0.4, j * 0.34, j * 0.61]
+      );
+      b.box(
+        'stone',
+        [xx, 0.44, z],
+        [0.67, 0.16, 0.814],
+        0.027,
+        pick(rand),
+        [0, 0, 0],
+        [0.68, 0.72, j * 0.574, j * 0.251]
+      );
+      if (j % 3 === 0) {
+        b.box('iron', [xx, 0.254, z], [0.602, 0.376, 0.12], 0.009, 0xb6a591);
+        b.box('iron', [xx, 0.454, z], [0.676, 0.163, 0.12], 0.009, 0xb6a591);
+        b.rod('brass', [xx - 0.297, 0.265, z], [xx - 0.316, 0.265, z], 0.031, 8);
+        for (const k of sides) hardware(b, [xx + k * 0.221, 0.531, z], 0.041);
+      }
     }
   }
+  const footings = Object.values(posts);
   for (let j = 0; j < 130; j++) {
     const side = rand() < 0.56 ? -1 : 1,
-      xx = x + side * (w / 2 - 0.43 - rand() ** 2 * 0.96);
-    const z = mix(z0, z1, rand()),
-      s = 0.023 + rand() ** 3 * 0.27;
+      edge = x + side * (w / 2 - 0.43 - rand() ** 2 * 0.96);
+    let z = mix(z0, z1, rand());
+    const s = 0.023 + rand() ** 3 * 0.27;
+    for (const [px, pz] of footings) {
+      const distance = Math.abs(pz - z);
+      if (Math.abs(px - edge) < 0.62 && distance < 0.69) {
+        const sign = z < pz && pz > z1 + 1.38 ? -1 : 1;
+        z = pz + sign * (0.69 + 0.65 * distance);
+      }
+    }
+    // Keep the squad's stopping points free of stones and tall blades.
+    const xx = side > 0 && z > 2.38 && z < 3.74 ? Math.max(2.57, edge) : edge;
     b.put(
       kit.scans.boulder,
       'boulder',
@@ -130,6 +162,10 @@ function platform(b: Batch, kit: Kit) {
     for (let j = 0; j < 2; j++) hardware(b, [side * 0.764, 0.018, -2.85 + j * 0.265], 0.06);
   }
   b.box('iron', [0, 0.013, -2.57], [2.51, 0.028, 0.155], 0.005);
+  for (const side of sides) {
+    b.box('iron', [side * 1.253, 0.011, -2.57], [0.17, 0.036, 0.233], 0.009);
+    hardware(b, [side * 1.256, 0.031, -2.57], 0.049);
+  }
   for (const s of [-1, 1]) b.box('brass', [0, 0.03, -2.57 + s * 0.058], [2.51, 0.006, 0.013]);
   for (let j = -3; j <= 3; j++) hardware(b, [j * 0.368, 0.03, -2.57], 0.034);
 
@@ -258,6 +294,13 @@ function galleries(b: Batch) {
       );
       for (const v of sides) hardware(b, [x + s * (w / 2 - 0.148), y + 0.005, z + v * (d / 2 - 0.148)], 0.069);
     }
+    for (const side of sides) {
+      // Fold narrow corner caps over the lip of each numbered stone.
+      const dx = x + side * (w * 0.5 - 0.154);
+      b.box('iron', [dx, y - 0.163, z + d * 0.5], [0.178, 0.289, 0.033]);
+      b.box('brass', [dx, y - 0.173, z + d * 0.5 + 0.021], [0.052, 0.264, 0.014]);
+      b.rod('brass', [dx, y - 0.118, z + d * 0.5 + 0.012], [dx, y - 0.118, z + d * 0.5 + 0.042], 0.058, 8);
+    }
     b.rod('iron', [x, y - 1.32, z + 0.71], [x, y - 1.32, z + d / 2 - 0.024], 0.165, 10);
     b.hoop('brass', [x, y - 1.32, z + d / 2 - 0.007], 0.118, 0.018);
     for (let j = 0; j <= idx; j++)
@@ -295,19 +338,21 @@ function wheel(kit: Kit, root: T.Object3D, supports: Batch) {
   root.add(mill);
   const r = 3.2,
     start = 0.745,
-    arc = TAU - start * 2;
+    arc = TAU - start * 2,
+    age = random(2379);
   for (let j = 0; j < 52; j++) {
     const a = start + (arc * (j + 0.5)) / 52;
+    const at = (x: number, offset: number): XYZ => [x, (r + offset) * Math.sin(a), (r + offset) * Math.cos(a)];
     rim.box(
       'timber',
       [0, r * Math.sin(a), r * Math.cos(a)],
       [3.6, 0.192, (r * arc) / 52 - 0.011],
       0,
-      0xc7c2b8,
+      pick(age),
       [A - a, 0, 0],
-      [2.36, 0.34, 0.2, j * 0.11]
+      [2.36, 0.34, age(), age()]
     );
-    for (const side of sides)
+    for (const side of sides) {
       rim.box(
         'iron',
         [side * 1.53, (r + 0.105) * Math.sin(a), (r + 0.105) * Math.cos(a)],
@@ -316,6 +361,12 @@ function wheel(kit: Kit, root: T.Object3D, supports: Batch) {
         0xcdc5ac,
         [A - a, 0, 0]
       );
+      const x = 1.53 * side;
+      rim.rod('brass', at(x, 0.119), at(x, 0.151), 0.056, 6);
+      rim.box('iron', at(x, -0.101), [0.163, 0.03, (r * arc) / 52], 0, 0xb1a994, [A - a, 0, 0]);
+      rim.rod('brass', at(x, -0.118), at(x, -0.153), 0.051, 6);
+      if (j % 4 === 1) rim.box('brass', at(x - side * 0.149, 0.107), [0.1, 0.026, 0.054], 0, 0xffe4b5, [A - a, 0, 0]);
+    }
   }
   for (const side of sides) {
     const x = side * 1.72;
@@ -462,11 +513,12 @@ export class Launch {
     platform(b, kit);
     gate(b);
     ropes(b);
-    this.firebasket(b, -3.12, 0.026, 1.36, 1.39);
-    this.firebasket(b, 3.08, 0.152, 6.97, 1.294);
-    b.rod('brass', [3.08, 0.548, 6.97], [3.08, 0.616, 6.97], 0.153, 12);
-    this.standard(b, -2.55, 0.005, -2.19, 5.93, 1.25, 0, -1);
-    this.standard(b, 3.12, 0.022, 1.03, 5.17, 1.03, 0, 1);
+    const { leftFire, rightFire, leftFlag, rightFlag } = posts;
+    this.firebasket(b, leftFire[0], 0.026, leftFire[1], 1.59);
+    this.firebasket(b, rightFire[0], 0.152, rightFire[1], 1.294);
+    b.rod('brass', [rightFire[0], 0.548, rightFire[1]], [rightFire[0], 0.616, rightFire[1]], 0.153, 12);
+    this.standard(b, leftFlag[0], 0.005, leftFlag[1], 5.93, 1.25, 0, -1);
+    this.standard(b, rightFlag[0], 0.022, rightFlag[1], 5.17, 1.03, 0, 1);
     this.standard(b, -1.52, 0.06, -10.67, 3.7, 0.68, 0, -1);
     b.bake(kit, this.root);
     galleries(b);
@@ -482,6 +534,10 @@ export class Launch {
   firebasket(b: Batch, x: number, y: number, z: number, h: number) {
     const c = y + h;
     b.box('stone', [x, y + 0.16, z], [0.502, 0.417, 0.526], 0.038, 0xaa9a80);
+    b.box('iron', [x, y + 0.315, z], [0.51, 0.07, 0.535], 0.009, 0x977954);
+    for (const side of sides)
+      b.rod('brass', [x + side * 0.164, y + 0.315, z + 0.254], [x + side * 0.164, y + 0.315, z + 0.28], 0.021, 7);
+    b.rod('iron', [x, y + 0.362, z], [x, y + 0.452, z], 0.19, 16, 0xaaa195, 0.682);
     b.rod('iron', [x, y + 0.343, z], [x, c - 0.236, z], 0.113, 10, 0xab9987, 0.796);
     for (const n of [0.365, h - 0.35]) b.rod('brass', [x, y + n, z], [x, y + n + 0.061, z], 0.134, 12);
     b.rod('iron', [x, c - 0.279, z], [x, c - 0.147, z], 0.127, 10, 0xc1ad95, 1.87);
@@ -501,7 +557,14 @@ export class Launch {
   standard(b: Batch, x: number, y: number, z: number, h: number, width: number, row: number, side: number) {
     const size = h * 0.698,
       top = y + h;
-    b.box('stone', [x, y + 0.2, z], [0.48, 0.45, 0.51], 0.048, 0xc7c5b8);
+    b.box('granite', [x, y + 0.2, z], [0.48, 0.45, 0.51], 0.048, 0xc7c5b8);
+    b.box('iron', [x, y + 0.373, z], [0.493, 0.067, 0.52], 0.012);
+    b.rod('iron', [x, y + 0.409, z], [x, y + 0.493, z], 0.186, 14, 0x928875, 0.684);
+    b.rod('brass', [x, y + 0.489, z], [x, y + 0.518, z], 0.136, 12);
+    b.rod('brass', [x, y + 0.903, z], [x, y + 0.942, z], 0.113, 12);
+    for (const offset of sides) {
+      b.rod('brass', [x + 0.151 * offset, y + 0.373, z + 0.244], [x + 0.151 * offset, y + 0.373, z + 0.27], 0.023, 7);
+    }
     b.rod('iron', [x, y + 0.34, z], [x, top + 0.26, z], 0.069, 14, 0xffffff, 0.69);
     b.rod('iron', [x, y + 0.3, z], [x, y + 1, z], 0.108, 10);
     b.rod('brass', [x, top + 0.21, z], [x, top + 0.64, z], 0.11, 6, 0xdfbf85, 0);
@@ -521,17 +584,8 @@ export class Launch {
         10,
         5
       );
-    const mat = (this.cloth[row] ??= new T.MeshStandardMaterial({
-      map: (() => {
-        const t = new T.CanvasTexture(flagTexture(row));
-        t.colorSpace = T.SRGBColorSpace;
-        t.anisotropy = 4;
-        return t;
-      })(),
-      roughness: 0.84,
-      side: T.DoubleSide
-    }));
-    const flag = makeFlag(mat, width, size, x + z);
+    const mat = (this.cloth[row] ??= standardCloth(row));
+    const flag = makeFlag(mat, width, size, x + z, -span * 0.5);
     flag.mesh.position.set(x + span * 0.5, top - 0.05, z);
     this.flags.push(flag);
     this.root.add(flag.mesh);

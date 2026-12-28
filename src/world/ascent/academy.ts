@@ -132,29 +132,40 @@ export async function academy(weatherTime: { value: number }, quality: number) {
         vec2 dy=dFdy(vTile.xy)*.2265625;
         vec4 finishMap=textureGrad(stonework,uv,dx,dy);
         vec3 surface=pow(finishMap.rgb,vec3(2.2));
-        // Each room is stable in world space. Only a few catch the last
-        // daylight or have a lamp burning behind the tracery.
-        float room=fract(dot(floor(vTile.xy),vec2(.42981,.36731)) + vTile.w);
-        float lamp=slot==12. ? .235 : smoothstep(.71,.98,room);
-        vec3 candle=vec3(.64,.213,.044)*(1.-finishMap.a)*lamp;
-        vec3 color=surface*vLight*(.92+.15*vTile.w)+candle;
-        if (slot==10.) color += vec3(.112,.056,.014);
-        // Grazing reflections on rain-wet slate. The baked radiance
-        // attenuates the sheen where the roof falls into shadow.
         vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+        vec3 eye=normalize(cameraPosition-vWorld);
+        float height=smoothstep(-160.,-35.,vWorld.y);
+        float open=smoothstep(.025,.42,vLight.b);
+        float warmth=max(0.,dot(n,vec3(.917,.344,.166)))*open*(.4+.6*height);
+        vec3 color=surface*(vLight+vec3(.503,.225,.069)*warmth)*(.91+.19*vTile.w);
+        // The same panes stay lit as the player moves. Use a wider
+        // sample for the scattered light on the adjacent stone reveals.
+        if (slot==2. || slot==4. || slot==11. || slot==12.) {
+          float key=dot(floor(vTile.xy),vec2(.42981,.36731))+vTile.w;
+          float room=fract(key*(key+2.33)*6.83);
+          float fire=smoothstep(.41,.91,room)*(.96+.04*sin(weatherTime*2.7+key*41.));
+          vec3 candle=mix(vec3(2.24,.95,.27),vec3(1.46,.361,.065),vTile.w)*fire;
+          if(slot==12.){
+            float ruby=smoothstep(-.042,.25,finishMap.r-finishMap.b);
+            candle=mix(vec3(.363,.718,1.79),vec3(2.82,.87,.21),ruby);
+          }
+          float halo=1.-textureLod(stonework,uv,4.).a;
+          color+=candle*(1.-finishMap.a+.116*halo);
+        }
+        if (slot==10.) color += vec3(.212,.121,.025)*(.59+open);
+        if (slot==1.) color *= vec3(1.19,1.108,1.015);
         if (slot==5. || slot==13. || slot==9.) {
-          vec3 eye=normalize(cameraPosition-vWorld);
+          vec3 ray=reflect(-eye,n);
           float rim=pow(1.-clamp(dot(n,eye),0.,1.),2.);
-          vec3 h=normalize(sun+eye);
-          float light=pow(max(0.,dot(n,h)),14.);
-          float open=smoothstep(.09,.59,vLight.b);
-          color+=vec3(.027,.049,.067)*rim*open;
-          color+=vec3(.104,.051,.019)*light*open*(.78+finishMap.g);
+          float light=pow(max(0.,dot(ray,sun)),21.);
+          float wet=open*(.41+2.14*finishMap.g);
+          color*=vec3(.79,.91,1.06);
+          color+=vec3(.039,.086,.146)*(.31+rim)*smoothstep(-.34,.64,ray.y)*wet;
+          color+=vec3(.53,.24,.075)*light*wet;
         }
         float reach=length(vWorld-cameraPosition);
-        vec3 veil = vec3(.117,.167,.236) + beam * .184 *
-          pow(max(0.,dot(normalize(vWorld-cameraPosition),sun)),7.);
-        float weight = smoothstep(122.,610.,reach)*.24 + .035;
+        vec3 veil=vec3(.081,.165,.26)+beam*.186*pow(max(0.,dot(-eye,sun)),7.);
+        float weight=smoothstep(195.,680.,reach)*.15+.029*(1.-height);
         gl_FragColor = vec4(mix(aerialPerspective(color,vWorld),veil,weight),1.);
         ${finish}
       }

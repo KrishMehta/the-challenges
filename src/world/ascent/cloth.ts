@@ -10,9 +10,16 @@ export type Flag = {
   height: number;
   seed: number;
   awake: boolean;
+  pole: number;
 };
 
-export function makeFlag(material: T.MeshStandardMaterial, width: number, height: number, seed: number): Flag {
+export function makeFlag(
+  material: T.MeshStandardMaterial,
+  width: number,
+  height: number,
+  seed: number,
+  pole: number
+): Flag {
   const geometry = new T.PlaneGeometry(width, height, columns, rows);
   // The animated grid hangs below its origin. Allow for wind in both horizontal axes.
   geometry.boundingSphere = new T.Sphere(
@@ -21,7 +28,7 @@ export function makeFlag(material: T.MeshStandardMaterial, width: number, height
   );
   const mesh = new T.Mesh(geometry, material);
   mesh.castShadow = mesh.receiveShadow = true;
-  return { mesh, width, height, seed, awake: false };
+  return { mesh, width, height, seed, pole, awake: false };
 }
 
 // Every standard uses the same grid and three wave frequencies. Expand
@@ -57,7 +64,7 @@ const weave = Array.from({ length: (columns + 1) * (rows + 1) }, (_, i) => {
   };
 });
 
-function animate({ mesh, width, height, seed }: Flag, time: number, strength: number) {
+function animate({ mesh, width, height, seed, pole }: Flag, time: number, strength: number) {
   const pos = mesh.geometry.attributes.position;
   const phase = seed + time * 3.73;
   const s = Math.sin(phase),
@@ -72,7 +79,11 @@ function animate({ mesh, width, height, seed }: Flag, time: number, strength: nu
     const x = width * (q.x + c * q.xc + s * q.xs) + q.sway * wave;
     const y = -height * q.v + width * (q.y + c * q.yc + s * q.ys) + q.edge;
     const z = width * (q.z + c2 * q.zc + s2 * q.zs + q.v * strength * (wave + 0.32));
-    pos.setXYZ(i, x, y, z);
+    // A crosswind can pull the leeward side across its staff. Let it
+    // curl in front of the shaft while the five rings stay pinned.
+    const contact =
+      T.MathUtils.smoothstep(q.v, 0.08, 0.35) * (1 - T.MathUtils.smoothstep(Math.abs(x - pole), 0.091, 0.28));
+    pos.setXYZ(i, x, y, z + Math.max(0, 0.121 - z) * contact);
   }
   pos.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
@@ -117,15 +128,38 @@ export function flagTexture(row: number) {
   canvas.width = 384;
   canvas.height = 1024;
   const c = canvas.getContext('2d')!;
-  c.fillStyle = '#17181b';
+  const dye = c.createLinearGradient(0, 0, 384, 0);
+  for (const [step, hue] of [
+    [0, '#151824'],
+    [0.27, '#252b3b'],
+    [0.48, '#19202d'],
+    [0.78, '#232d40'],
+    [1, '#151824']
+  ] as const)
+    dye.addColorStop(step, hue);
+  c.fillStyle = dye;
   c.fillRect(0, 0, 384, 1024);
-  c.strokeStyle = '#938162';
+  c.strokeStyle = '#dfc08a';
   c.lineWidth = 3;
   c.strokeRect(18, 16, 348, 1060);
-  c.strokeStyle = '#50432d';
+  c.strokeStyle = '#9c7340';
   c.lineWidth = 6;
   c.strokeRect(7, 7, 370, 1020);
-  c.fillStyle = '#dfc594';
+  c.lineWidth = 2.5;
+  c.strokeStyle = '#cda464';
+  c.fillStyle = '#ceb17e';
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(192, 0);
+    c.scale(side, 1);
+    c.stroke(new Path2D('M0 80H109L174 145M0 60H75L111 20M174 945L146 913V768L173 729'));
+    for (const y of [105, 335, 482, 629, 779]) {
+      c.fill(new Path2D('M146 ' + y + 'l7 17-7 17-7-17Z'));
+    }
+    c.restore();
+  }
+  c.fillStyle = '#ecd09b';
+  c.fill(new Path2D('M192 38L205 68L192 98L179 68Z'));
   c.save();
   c.translate(34, 145);
   c.scale(1.44, 1.44);
@@ -142,7 +176,10 @@ export function flagTexture(row: number) {
   c.lineTo(185, 425);
   c.closePath();
   c.fill();
-  c.fillStyle = '#ad8b54';
+  c.strokeStyle = '#d6b16d';
+  c.lineWidth = 2.9;
+  c.stroke(new Path2D('M192 472L284 556L192 640L100 556ZM192 687L218 719L192 751L166 719Z'));
+  c.fillStyle = '#e1b77d';
   c.font = '72px "Cinzel Variable", Georgia, serif';
   c.textAlign = 'center';
   if (row % 2) {
@@ -150,7 +187,7 @@ export function flagTexture(row: number) {
     c.scale(-1, 1);
   }
   c.fillText(['I', 'II', 'III', 'IV', 'V'][row], 192, 583);
-  c.strokeStyle = '#b39961';
+  c.strokeStyle = '#d7b479';
   c.lineWidth = 4;
   c.beginPath();
   c.moveTo(61, 638);
@@ -167,10 +204,44 @@ export function flagTexture(row: number) {
   let seed = 5654;
   for (let i = 0; i < img.data.length; i += 4) {
     seed = (Math.imul(1664525, seed) + 1013904223) | 0;
-    const v = (seed / 2147483647) * 0.45 + 1;
+    const v = (seed / 2147483647) * 0.32 + 1;
     const shade = (i % 8 === 0 ? 0.9 : 1) * v;
     for (let j = 0; j < 3; j++) img.data[i + j] *= shade;
   }
   c.putImageData(img, 0, 0);
   return canvas;
+}
+
+// The silk stitching picks up the warm rim light on both faces. The
+// unstitched cloth scatters a much softer blue from the valley.
+export function standardCloth(row: number) {
+  const map = new T.CanvasTexture(flagTexture(row));
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new T.MeshStandardMaterial({ map, roughness: 0.84, side: T.DoubleSide });
+  material.customProgramCacheKey = () => 'court-standard';
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `
+        #include <metalnessmap_fragment>
+        float thread=smoothstep(.044,.33,sampledDiffuseColor.r);
+        metalnessFactor+=.54*thread;
+        roughnessFactor-=.39*thread;
+        `
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+        float grazing=pow(1.-saturate(dot(normal,geometryViewDir)),2.);
+        float rim=smoothstep(.03,.89,-dot(normal,mat3(viewMatrix)*vec3(.76,.233,-.54)));
+        outgoingLight+=vec3(.041,.066,.124)*(.081+.72*grazing)*(1.-thread);
+        outgoingLight+=vec3(.208,.118,.029)*thread*(.48+rim+.47*grazing);
+        outgoingLight+=vec3(.016,.005,.002)*rim;
+        #include <opaque_fragment>
+        `
+      );
+  };
+  return material;
 }

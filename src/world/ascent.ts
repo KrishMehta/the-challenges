@@ -71,7 +71,7 @@ export async function createAscent(quality = 1) {
   const noise = repeat('flow.webp');
   const stone = repeat('cliff.webp');
   const [kit, clouds, range, flow, cliff, land, castle] = await Promise.all([
-    loadKit(q === 0 ? 2 : 6),
+    loadKit(q === 0 ? 2 : 6, weatherTime),
     sampler.loadAsync(asset('cirrus-low.webp')),
     alpineRange(weatherTime, q, stone),
     noise,
@@ -80,7 +80,7 @@ export async function createAscent(quality = 1) {
     academy(weatherTime, q)
   ]);
   backdrop.add(
-    sky(weatherTime, clouds),
+    sky(weatherTime, clouds, flow),
     ...range.meshes,
     land.group,
     weather(weatherTime, flow, castle.chimneys),
@@ -90,21 +90,20 @@ export async function createAscent(quality = 1) {
   scene.background = new T.Color(0xacc0c6);
   scene.fog = new T.FogExp2(0xb0c2ca, 0.0013);
   scene.environment = compactSky();
-  scene.environmentIntensity = (0.473 * 255) / 112;
-  const hemi = new T.HemisphereLight(0xc1d9ff, 0x836754, 1.09);
-  const sun = new T.DirectionalLight(0xffdfae, 4.04);
-  const rim = new T.DirectionalLight(0xc4daf9, 0.73);
+  scene.environmentIntensity = (0.52 * 255) / 112;
+  const hemi = new T.HemisphereLight(0xb6d8ff, 0x997a68, 1.38);
+  const sun = new T.DirectionalLight(0xffcf8d, 6.76);
+  const rim = new T.DirectionalLight(0xc7e8ff, 0.85);
   rim.position.set(-0.7, 0.5, 1);
   sun.target.position.set(0, 0.6, 1.5);
   sun.position.copy(sun.target.position).addScaledVector(lightVector, 56);
-  sun.position.y += 6.91;
   sun.target.updateMatrixWorld();
   sun.castShadow = true;
   const shadow = sun.shadow;
   Object.assign(shadow.camera, { left: -9, right: 9, bottom: -9, top: 9, near: 25, far: 85 });
   shadow.camera.updateProjectionMatrix();
-  shadow.normalBias = 0.012;
-  shadow.bias = -0.0002;
+  shadow.normalBias = 0.006;
+  shadow.bias = -0.00009;
   shadow.radius = 1.55;
   scene.add(sun, sun.target, rim, hemi);
   const launch = new Launch(kit, scene);
@@ -114,13 +113,17 @@ export async function createAscent(quality = 1) {
   const frustum = new T.Frustum(),
     vp = new T.Matrix4();
   const chunks: T.Mesh[] = [];
-  backdrop.traverse(m => {
-    if (m instanceof T.Mesh && m.frustumCulled && !m.material.transparent) chunks.push(m);
-  });
+  for (const group of [land.group, castle.group]) {
+    group.traverse(m => {
+      if (m instanceof T.Mesh && m.frustumCulled && !m.material.transparent) chunks.push(m);
+    });
+  }
   let level = -1;
+  let lastTime = 0;
   function setQuality(q: number) {
     if (q === level) return;
     level = q;
+    kit.quality.value = q;
     const size = [768, 1280, 2048][q];
     if (shadow.mapSize.x !== size) {
       shadow.map?.dispose();
@@ -145,11 +148,17 @@ export async function createAscent(quality = 1) {
     ) {
       setQuality(tier(quality));
       frame(camera, progress, reduced);
-      const clock = time * (reduced ? 0.46 : 1);
+      // Changing the motion preference slows the wind and the mill
+      // without jumping to another point in their animation.
+      const elapsed = time >= lastTime ? time - lastTime : time;
+      if (time < lastTime) weatherTime.value = 0;
+      const clock = weatherTime.value + elapsed * (reduced ? 0.46 : 1);
+      lastTime = time;
       launch.update(clock, camera, sun);
       flames.update(camera, clock, level);
       weatherTime.value = clock;
       frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      range.clip(frustum);
       for (const mesh of chunks) {
         const g = mesh.geometry;
         if (!g.boundingBox) g.computeBoundingBox();
@@ -164,6 +173,8 @@ export async function createAscent(quality = 1) {
       clouds.dispose();
       cliff.dispose();
       flow.dispose();
+      kit.height.dispose();
+      kit.grassDepth.dispose();
       sun.dispose();
       scene.environment?.dispose();
       const materials = new Set<T.Material>(Object.values(kit.mat));

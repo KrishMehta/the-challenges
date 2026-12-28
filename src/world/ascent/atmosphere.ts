@@ -11,8 +11,8 @@ export async function readBinary(name: string) {
 
 export const atmosphere = /* glsl */ `
   const vec3 sun = normalize(vec3(.76, .233, -.54));
-  const vec3 beam = vec3(1., .46, .137);
-  const vec3 silver = vec3(.133, .209, .300);
+  const vec3 beam = vec3(1., .47, .141);
+  const vec3 silver = vec3(.085, .193, .325);
   const float pi = 3.14159265359;
   const float tau = 6.28318530718;
   uniform float weatherTime;
@@ -20,31 +20,35 @@ export const atmosphere = /* glsl */ `
   vec3 airLight(vec3 dir) {
     float facing = max(0., dot(dir, sun));
     float forward = pow(facing, 7.);
-    return silver * (.86 + .14 * facing)
-      + beam * (.027 * facing + .23 * forward + .62 * pow(facing, 50.));
+    return silver * (.81 + .19 * facing)
+      + beam * (.038 * facing + .244 * forward + .57 * pow(facing, 50.));
   }
 
   vec3 aerialPerspective(vec3 color, vec3 world) {
     vec3 view = world - cameraPosition;
     float reach = max(length(view), 1.);
     vec3 direction = view / reach;
-    // Cooler air pools on the valley floor. Ridges sit in progressively
-    // cleaner air, preserving the sunlit edges against the distant sky.
-    float density = .00054 * exp(-.00266 * max(-275., world.y));
-    density += .000052 * smoothstep(400., 1100., reach);
-    float opacity = 1. - exp(-density * reach);
+    // Keep the tall ridges above the inversion layer. The foreground
+    // towers stand out against haze trapped in the valley behind them.
+    float pool = (1. - smoothstep(-137.,110.,world.y))*smoothstep(142.,580.,reach);
+    float density = .000351 * exp(-.00203 * max(-275., world.y));
+    float opacity = 1. - exp(-density * reach - .23 * pool);
     vec3 tint = airLight(direction);
-    tint *= mix(vec3(.60, .71, .82), vec3(1.), smoothstep(-340., 100., world.y));
-    // Soft, angular shafts fan out from the gaps in the high clouds.
+    tint *= mix(vec3(.47,.73,.83), vec3(1.), smoothstep(-279., 124., world.y));
+    vec3 illuminated = mix(color,tint,opacity);
+    float facing = dot(direction,sun);
+    if (facing < .55 || reach < 94.) return illuminated;
+
+    // Project breaks in the clouds onto radial bands around the sun. The
+    // three widths share a drift so that the narrow rays stay together.
     vec3 right = vec3(.5792,0.,.8151);
-    vec2 fan = vec2(dot(direction, right),dot(direction,cross(right,sun)));
-    float d = length(fan);
-    fan /= max(.001,d);
-    float phase = dot(fan,vec2(1.,-.39))+.009*sin(weatherTime*.063);
-    float bands = .48+.22*sin(phase*13.7)+.19*cos(phase*29.6)+.043*sin(phase*115.9);
-    float rays = smoothstep(.25,.95,bands)*smoothstep(-.08,.33,-fan.y)
-               * smoothstep(.65,.98,dot(direction,sun))*smoothstep(120.,690.,reach);
-    return mix(color, tint, opacity) + beam * .049 * rays;
+    vec2 plane = vec2(dot(direction, right),dot(direction,cross(right,sun)));
+    float angle = plane.x / max(.04,length(plane)-.5*plane.y) + .016*sin(weatherTime*.041);
+    float band = .53+.225*sin(19.6*angle+1.2*sin(13.1*angle))
+      +.122*sin(97.*angle+.68*sin(15.8*angle))+.052*cos(221.*angle);
+    float shafts = smoothstep(.35,.88,band)*smoothstep(.025,.36,-plane.y)
+        * smoothstep(.55,.91,facing)*smoothstep(94.,625.,reach);
+    return illuminated + vec3(.072,.035,.012)*shafts;
   }
 `;
 
@@ -52,25 +56,28 @@ export const finish = /* glsl */ `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   // Sub-LSB blue-noise-like interleaved grain limits banding in the haze.
-  gl_FragColor.rgb += (fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584)))) - .5) / 255.;
+  #ifdef TONE_MAPPING
+    gl_FragColor.rgb += (fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584)))) - .5) / 255.;
+  #endif
 `;
 
 export const distantVertex = /* glsl */ `
-  varying vec3 vWorld;
+  varying vec3 vWorld, vSlope;
   varying vec2 vUv;
   void main() {
     vUv = uv;
+    vSlope = normal;
     vWorld = (modelMatrix * vec4(position, 1.)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
   }
 `;
 
-export function sky(weatherTime: { value: number }, clouds: Texture) {
+export function sky(weatherTime: { value: number }, clouds: Texture, flow: Texture) {
   clouds.wrapS = RepeatWrapping;
   const material = new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
-    uniforms: { weatherTime, clouds: { value: clouds } },
+    uniforms: { weatherTime, clouds: { value: clouds }, flow: { value: flow } },
     vertexShader: /* glsl */ `
       varying vec3 vRay;
       void main() {
@@ -80,7 +87,7 @@ export function sky(weatherTime: { value: number }, clouds: Texture) {
     `,
     fragmentShader: /* glsl */ `
       ${atmosphere}
-      uniform sampler2D clouds;
+      uniform sampler2D clouds, flow;
       varying vec3 vRay;
       void main() {
         vec3 ray = normalize(vRay);
@@ -89,9 +96,9 @@ export function sky(weatherTime: { value: number }, clouds: Texture) {
         float horizon = exp(-4.7 * elevation);
         float sunRadius = length(sun-ray);
         float dusk = exp(-sunRadius*2.45);
-        vec3 clear = mix(vec3(.016,.051,.10), vec3(.34,.46,.61), horizon);
+        vec3 clear = mix(vec3(.01,.047,.105), vec3(.184,.349,.586), horizon);
         clear += vec3(.016,.030,.055) * (1. - elevation);
-        clear += beam * (.33 * exp(-elevation*6.6) + .48*dusk + .58*pow(facing,27.));
+        clear += beam * (.51 * exp(-elevation*7.8) + .35*dusk + .42*pow(facing,27.));
         clear += vec3(.88,.48,.16) * (1.1*exp(-19.*sunRadius) + 4.*exp(-112.*sunRadius));
 
         // Advection in the horizontal plane, with parallax between the
@@ -103,16 +110,24 @@ export function sky(weatherTime: { value: number }, clouds: Texture) {
         dx.x -= floor(dx.x + .5);
         dy.x -= floor(dy.x + .5);
         vec3 volume = textureGrad(clouds, vault, dx, dy).rgb;
-        float cover = smoothstep(.025, .11, elevation);
-        volume *= cover;
-        vec3 volumeLight = vec3(.099, .184, .308) * volume.g
-          + vec3(1.48,.673,.263) * volume.r * (1. + 1.8 * pow(facing, 25.));
-        volumeLight += vec3(.56,.221,.086) * volume.b * pow(facing,11.);
-        volumeLight = mix(volumeLight, clear * volume.b, horizon * .71);
-        vec3 radiance = clear * (1. - volume.b) + volumeLight;
-        float transmission = 1. - .72 * volume.b;
-        radiance += vec3(2.8,1.22,.23) * exp(-sunRadius*11.) * transmission;
-        radiance += vec3(9.,7.,4.) * smoothstep(.999884,.999912,facing) * transmission;
+        // Shred the edge of the cloud cover with wind shear. Keep the
+        // glowing cloud silvering at the boundary of the baked volume.
+        vec2 sheet = ray.xz / (.32 + elevation);
+        vec3 fold = texture2D(flow,sheet*.66+vec2(-.003,.001)*weatherTime).rgb;
+        vec3 gauze = texture2D(flow,sheet*2.79+fold.gb*.079+vec2(-.005,.004)*weatherTime).rgb;
+        float grain = .57*(fold.r-.5)+.43*(gauze.r-.5);
+        volume *= smoothstep(.031,.123,elevation);
+        float edge = 4.*volume.b*(1.-volume.b);
+        float cover = clamp(volume.b+edge*.67*grain,0.,1.);
+        vec3 volumeLight = vec3(.05,.127,.244)*volume.g
+          + vec3(1.69,.596,.187)*volume.r*(1. + 1.16*pow(facing,24.));
+        volumeLight *= (1.+grain*.62)*cover/max(.001,volume.b);
+        volumeLight = mix(volumeLight, clear * cover, horizon * .44);
+        float transmission = 1.-.88*cover;
+        vec3 radiance = clear*(1.-cover)+volumeLight;
+        radiance+=vec3(1.172,.561,.21)*edge*(.35+grain*.4)*pow(facing,16.);
+        radiance+=vec3(2.15,.868,.24)*exp(-sunRadius*11.)*transmission;
+        radiance+=vec3(9.,7.,4.)*smoothstep(.999923,.999956,facing)*transmission;
         gl_FragColor = vec4(radiance, 1.);
         ${finish}
       }

@@ -265,10 +265,11 @@ export function vegetation(kit: Kit, batch: Batch, p: XYZ, size: number, rand: (
       [p[0], p[1] + 0.122 * size, p[2]],
       [size, size * 0.62, size],
       [0, rand() * TAU, 0],
-      0x869a61
+      0xb8c782
     );
   const g = new T.BufferGeometry(),
     v: number[] = [],
+    uv: number[] = [],
     c: number[] = [],
     ix: number[] = [];
   const cc = new T.Color();
@@ -302,11 +303,13 @@ export function vegetation(kit: Kit, batch: Batch, p: XYZ, size: number, rand: (
       h,
       z + bz
     );
-    cc.setHex(rand() < 0.48 ? 0x827544 : rand() < 0.64 ? 0x948953 : 0x6c773e);
+    uv.push(0, 0, 1, 0, 1, h * 0.031, 0, h * 0.031, 0.5, h * 0.14);
+    cc.setHex(rand() < 0.48 ? 0xa99750 : rand() < 0.64 ? 0xab9e5d : 0x7e9443);
     for (const a of [0.32, 0.32, 0.8, 1.03, 1.56]) c.push(cc.r * a, cc.g * a, cc.b * a);
     ix.push(j, j + 1, j + 2, j + 2, j + 3, j, j + 2, j + 4, j + 3);
   }
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
   g.setIndex(ix);
   g.computeVertexNormals();

@@ -1,6 +1,7 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, type Texture } from 'three';
 
 import { atmosphere, finish } from './atmosphere';
+import { choughs } from './choughs';
 
 // Distances are in metres. Each curtain has its own silhouette, density,
 // wind speed, and level in the valley. Fog above the pass receives warm
@@ -267,6 +268,6 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
   );
   falls.name = 'Three cascades';
   falls.renderOrder = -90;
-  group.add(veils, falls);
+  group.add(veils, falls, choughs(weatherTime));
   return group;
 }

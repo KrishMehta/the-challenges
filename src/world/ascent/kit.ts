@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 import { asset, readBinary, sampler } from './atmosphere';
 import { partition } from './cull';
+import { weathering } from './surfaces';
 
 export const A = Math.PI / 2;
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -27,8 +28,8 @@ const surfaceNames = [
 type Skin = (typeof surfaceNames)[number];
 type Scan = 'boulder' | 'fern';
 export type Swatch = Skin | 'brass' | 'iron' | 'rope' | 'paint' | 'dark' | 'ember' | 'leaf';
-type Paint = Record<Swatch, T.MeshStandardMaterial>;
-export type Kit = { mat: Paint; scans: Record<Scan, T.BufferGeometry> };
+export type Paint = Record<Swatch, T.MeshStandardMaterial>;
+export type Kit = { mat: Paint; scans: Record<Scan, T.BufferGeometry> } & ReturnType<typeof weathering>;
 const up = V(0, 1, 0);
 
 /** Project tileable rock grain along the three principal axes. Scanned geometry
@@ -176,7 +177,7 @@ async function unpack(name: Scan | 'pebble') {
   return g;
 }
 
-export async function loadKit(anisotropy: number): Promise<Kit> {
+export async function loadKit(anisotropy: number, wind: T.IUniform<number>): Promise<Kit> {
   const mat = {} as Paint,
     scans = {} as Kit['scans'];
   const get = async (name: Skin, normal = false) => {
@@ -190,7 +191,8 @@ export async function loadKit(anisotropy: number): Promise<Kit> {
   };
   const make = (opt: T.MeshStandardMaterialParameters) =>
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, ...opt });
-  await Promise.all([
+  const [height] = await Promise.all([
+    sampler.loadAsync(asset('paving.webp')),
     unpack('fern').then(g => (scans.fern = g)),
     Promise.all([unpack('boulder'), unpack('pebble')]).then(([rock, pebble]) => {
       scans.boulder = rock;
@@ -210,40 +212,8 @@ export async function loadKit(anisotropy: number): Promise<Kit> {
   mineral(mat.boulder, 0.52);
   gneiss(mat.strata, mat.schist);
   mat.fern.side = T.DoubleSide;
-  mat.cobble.color.setRGB(0.697, 0.706, 0.742);
-  mat.cobble.roughness = 0.818;
-  mat.cobble.onBeforeCompile = shader => {
-    // Stone in the lee of the gate, parapets and planted ironwork gets
-    // less open sky. Keep the high ridges of the cobbles glossier.
-    const declare = 'varying vec2 paving;\n';
-    shader.vertexShader =
-      declare +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npaving = position.xz;');
-    shader.fragmentShader =
-      declare +
-      shader.fragmentShader
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `
-        #include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + .24 * (.25 - diffuseColor.g), .6, 1.);
-      `
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `
-        float side = min(paving.x+3.76,2.92-paving.x);
-        float shade = .65+.35*smoothstep(.0,1.7, side);
-        shade *= 1. - .32*smoothstep(5.9,8.3,paving.y - .52*paving.x);
-        float d = min(length(paving-vec2(-3.12,1.36)),length(paving-vec2(-2.55,-2.19)));
-        d = min(d,length(paving-vec2(3.12,1.03)));
-        shade *= .39+.61*smoothstep(.28,.82,d);
-        shade *= .64+.36*smoothstep(.0,.5,abs(paving.y+2.61));
-        outgoingLight *= shade;
-        #include <opaque_fragment>
-      `
-        );
-  };
+  height.wrapS = height.wrapT = T.RepeatWrapping;
+  mat.cobble.color.setRGB(0.69, 0.745, 0.824);
   mat.brass = make({
     color: 0xffdb95,
     metalness: 0.71,
@@ -266,7 +236,7 @@ export async function loadKit(anisotropy: number): Promise<Kit> {
   mat.paint = make({ color: 0xe4c380, roughness: 0.72 });
   mat.ember = make({ color: 0xffbc54, emissive: 0xff6009, emissiveIntensity: 4 });
   mat.leaf = make({ side: T.DoubleSide, roughness: 0.94 });
-  return { mat, scans };
+  return { mat, scans, ...weathering(mat, height, wind) };
 }
 
 export type XYZ = [number, number, number];
@@ -320,6 +290,9 @@ export class Batch {
     color.set(tint);
     const rounded = geo instanceof RoundedBoxGeometry && !geo.index && p.count === roundedIndex.count;
     const count = rounded ? roundedSource.length : p.count;
+    // The scanned fibres run up the image. Turn the grain along the wide
+    // deck boards and wheel slats, keeping the normal map's handedness.
+    const across = name === 'timber' && tex && tex[0] > 2 * tex[1];
     for (let j = 0; j < count; j++) {
       const i = rounded ? roundedSource[j] : j;
       v.fromBufferAttribute(p, i).applyMatrix4(m);
@@ -328,7 +301,9 @@ export class Batch {
       b.nrm.push(normal.x, normal.y, normal.z);
       const u = uv?.getX(i) ?? v.x,
         t = uv?.getY(i) ?? v.z;
-      b.uv.push(tex ? u * tex[0] + (tex[2] ?? 0) : u, tex ? t * tex[1] + (tex[3] ?? 0) : t);
+      if (!tex) b.uv.push(u, t);
+      else if (across) b.uv.push((1 - t) * tex[1] + (tex[2] ?? 0), u * tex[0] + (tex[3] ?? 0));
+      else b.uv.push(u * tex[0] + (tex[2] ?? 0), t * tex[1] + (tex[3] ?? 0));
       b.colors.push(color.r * (vc?.getX(i) ?? 1), color.g * (vc?.getY(i) ?? 1), color.b * (vc?.getZ(i) ?? 1));
     }
     const index = rounded ? roundedIndex : geo.index;
@@ -430,6 +405,7 @@ export class Batch {
       mesh.castShadow = cast;
       mesh.receiveShadow = receive;
       for (const part of partition(mesh)) {
+        if (name === 'leaf') part.customDepthMaterial = kit.grassDepth;
         parent.add(part);
         meshes.push(part);
       }
