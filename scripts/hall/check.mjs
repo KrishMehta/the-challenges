@@ -40,13 +40,14 @@ function webp(name, width, height) {
     assert.equal(bytes.readUInt16LE(28) & 0x3fff, height, name);
   }
 }
+webp('hall', 1024, 512);
 webp('timber', 1024, 1024);
 for (const name of ['stone-low', 'granite-low']) webp(name, 512, 512);
 for (const name of ['leather', 'leather-n']) webp(name, 2048, 2048);
 webp('standard', 512, 1024);
 for (const sector of [5, 0, 1]) webp('ridge' + sector, 768, 576);
 console.log(
-  'Checked nine hall textures, three relief sectors and four cadet meshes with',
+  'Checked nine hall textures, the preview atlas, three relief sectors and four cadet meshes with',
   faces.join(', '),
   'triangles.'
 );

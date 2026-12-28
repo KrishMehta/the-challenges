@@ -8,11 +8,16 @@
     <meta name="googlebot" content="noindex, nofollow, noarchive">
     <title>The Challenges</title>
     <link rel="icon" href="%BASE_URL%mark.svg">
+    <link rel="preload" href="%BASE_URL%rider/head-0-low.glb" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="%BASE_URL%rider/head-6-low.glb" as="fetch" crossorigin fetchpriority="low">
+    <link rel="preload" href="%BASE_URL%rider/uniform-f-low.glb" as="fetch" crossorigin fetchpriority="low">
     <style>
       body { margin: 0; background: #090a0c; color: #f2eee5; }
-      #loader { position: fixed; inset: 0; display: grid; place-content: center; z-index: 10; padding: 9vw; text-align: center; background: radial-gradient(ellipse at 50% 40%, #26231e, #121316 40%, #07080a 80%); }
-      #loader > img { width: 74px; margin: 0 auto 15px; }
-      #loader > div { font: 15px 'Cinzel Variable', Georgia, serif; text-transform: uppercase; color: #e3c688; letter-spacing: .2em; }
+      #loader { position: fixed; inset: 0; display: grid; place-content: center; z-index: 10; padding: 9vw; text-align: center; background: radial-gradient(ellipse at 50% 42%, #2c2621, #121317 44%, #07080a 82%); }
+      #loader > div { font: 500 clamp(12px,1.66dvh,18px) 'Cinzel Variable', Georgia, serif; text-transform: uppercase; color: #e8cd9d; letter-spacing: .2em; }
+      .seal { width: clamp(90px,17.3dvh,154px); margin: 0 auto 2.71dvh; position: relative; isolation: isolate; }
+      .seal svg { display: block; width: 100%; }
+      .seal img { display: block; position: absolute; width: 52%; inset: 24%; }
     </style>
   </head>
   <body data-screen="home">
@@ -21,7 +26,17 @@
     <aside id="hud" hidden></aside>
     <main id="screen"></main>
     <div id="loader" role="status">
-      <img alt="" src="%BASE_URL%mark.svg">
+      <figure class="seal" aria-hidden="true">
+        <svg viewBox="-100 -100 200 200" fill="none" stroke="#c8a974">
+          <circle r="88" opacity=".42"/>
+          <circle r="80" stroke-width="5" stroke-dasharray="1 4.027" opacity=".6"/>
+          <circle r="74" stroke-opacity=".45" fill="#141416"/>
+          <path d="M0-97 4-88 0-79-4-88ZM0 97 4 88 0 79-4 88ZM-97 0-88 4-79 0-88-4ZM97 0 88 4 79 0 88-4Z" fill="#dac190"/>
+          <path d="M-67-67-55-60-60-55ZM67 67 55 60 60 55ZM-67 67-55 60-60 55ZM67-67 55-60 60-55Z" fill="#c9aa73"/>
+          <circle class="turn" r="88" stroke="#ffe2a4" stroke-width="2" stroke-dasharray="44 232.46" transform="rotate(30)"/>
+        </svg>
+        <img alt="" src="%BASE_URL%mark.svg">
+      </figure>
       <div>Basgiath War College</div>
       <noscript>Turn on JavaScript and WebGL 2 to play.</noscript>
     </div>

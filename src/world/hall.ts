@@ -6,6 +6,7 @@ import { architecture } from './hall/architecture';
 import { decor } from './hall/decor';
 import { floors } from './hall/floor';
 import { vista } from './hall/vista';
+import { hallMaps } from './hall/materials';
 
 export type HallMood = 'day' | 'night' | 'quiet';
 
@@ -70,38 +71,10 @@ export function createHall(scene: T.Scene) {
   const night = { value: 0 };
   const atmosphere = sunlight(night);
   const lighting = daylight(scene);
-  const maps: Record<string, T.Texture> = {};
-  const loader = new T.TextureLoader();
-  const loads = [
-    'granite-low',
-    'stone-low',
-    'timber',
-    'leather',
-    'leather-n',
-    'standard',
-    'ridge5',
-    'ridge0',
-    'ridge1'
-  ].map(
-    name =>
-      new Promise<void>((resolve, reject) => {
-        const t = (maps[name] = loader.load(
-          import.meta.env.BASE_URL + 'hall/' + name + '.webp',
-          () => {
-            if (name === 'timber') maps.deck.needsUpdate = true;
-            resolve();
-          },
-          undefined,
-          reject
-        ));
-        if (name !== 'leather-n') t.colorSpace = T.SRGBColorSpace;
-        if (!name.startsWith('ridge')) t.wrapS = t.wrapT = T.RepeatWrapping;
-        t.anisotropy = name.startsWith('leather') ? 8 : 2;
-      })
-  );
+  const { maps, ready: textures, refine } = hallMaps();
   let cadets: Awaited<ReturnType<typeof crowd>> | undefined;
   const ready = Promise.all([
-    ...loads,
+    textures,
     vista(group, maps, night),
     crowd(group, atmosphere).then(update => {
       cadets = update;
@@ -135,5 +108,5 @@ export function createHall(scene: T.Scene) {
     cadets?.(dt, timeSeconds, camera, quality, mood === 'quiet', reaction, focus, separation);
   }
   lighting(1, 0);
-  return { group, ready, update, timber: maps.timber };
+  return { group, ready, update, refine, timber: maps.timber };
 }

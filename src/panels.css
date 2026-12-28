@@ -7,22 +7,15 @@ body { margin: 0; font-size: clamp(16px, 2.27dvh, 25px); }
 }
 :focus-visible { outline-offset: 3px; }
 #loader[hidden] { display: none; }
-#loader::after {
-  content: '';
-  height: 1px;
-  width: 12em;
-  margin: 1em auto;
-  background: linear-gradient(90deg,transparent,var(--gold),transparent);
-  animation: pulse 1.47s ease-in-out infinite alternate;
-}
+.seal .turn { animation: turn-seal 2.63s linear infinite; }
+@keyframes turn-seal { to { stroke-dashoffset: -276.46; } }
 #loader p { margin: 1em; max-width: 34em; }
 #loader button { color: var(--lit); border: 1px solid var(--gold); padding: .4em; }
 #loader.waiting {
   background: radial-gradient(ellipse at 40% 60%,#141315bf,#08090dcd);
   animation: delayed .57s both;
 }
-#loader.waiting img { width: 52px; }
-@keyframes pulse { from { opacity: .37; transform: scaleX(.36); } to { opacity: 1; transform: none; } }
+#loader.waiting .seal { width: clamp(72px,12.5dvh,110px); }
 @keyframes delayed { 0%,60% { opacity: 0; } 100% { opacity: 1; } }
 .cadet { display: flex; align-items: center; }
 .utilities { gap: max(7px, .96em); }

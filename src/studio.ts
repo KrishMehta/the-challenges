@@ -218,7 +218,8 @@ export class Studio {
       m.showHead(true);
       if (m.background) {
         m.group.traverse(part => {
-          if (part.name === 'Uniform') part.castShadow = true;
+          if (part instanceof T.SkinnedMesh)
+            part.castShadow = part.name === 'Uniform' || (preview && ['Hair', 'Face'].includes(part.name));
         });
       }
     }
@@ -234,6 +235,7 @@ export class Studio {
       // Let the menu paint and accept input before fetching the close-up meshes.
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          void this.hall.refine();
           if (serial !== this.serial) return;
           this.cast(state, false)
             .work.then(async heroes => {

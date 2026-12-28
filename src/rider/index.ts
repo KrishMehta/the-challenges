@@ -47,14 +47,19 @@ function useHead(head: THREE.Group) {
   };
 }
 
+// Heads and uniform cuts share external maps. Coalesce concurrent fetches
+// and bitmap decodes before GLTFLoader makes separate material instances.
+THREE.Cache.enabled = true;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const path = import.meta.env.BASE_URL + 'rider/';
 
 function asset(name: string): Promise<THREE.Group> {
   let promise = library.get(name);
   if (!promise) {
+    const url = path + name + '.glb';
     promise = loader
-      .loadAsync(path + name + '.glb')
+      .loadAsync(url)
+      .finally(() => THREE.Cache.remove('file:' + url))
       .then(({ scene }) => {
         const costume = name.startsWith('uniform-');
         scene.traverse(node => {
@@ -186,7 +191,10 @@ export async function loadFighter(id: number, background = false, light = false)
           turnBlade(blade.quaternion, axis, scabbard.quaternion, f.move === 'draw' ? f.age : 1, f.yaw);
         } else {
           if (f.beltPull && i === f.blades[0]) {
-            blade.position.copy(beltHilt(f, i)).sub(f.pos).multiplyScalar(1 / f.scale);
+            blade.position
+              .copy(beltHilt(f, i))
+              .sub(f.pos)
+              .multiplyScalar(1 / f.scale);
           } else blade.position.copy(scabbard.position);
           blade.quaternion.copy(scabbard.quaternion);
         }
