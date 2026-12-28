@@ -9,6 +9,7 @@ import { dagger } from './rider/steel';
 import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
+import { clearance } from './world/framing';
 import { impacts } from './world/impact';
 import { createLens } from './world/lens';
 
@@ -68,6 +69,7 @@ export class Studio {
   private first = false;
   private close = 0;
   private range = 4;
+  private room = 0;
   private cut = true;
   private previous: Shot = 'home';
   private loaded = false;
@@ -346,34 +348,41 @@ export class Studio {
     if (wantFirst) {
       this.yaw += delta(targetAngle + this.orbit * 0.39 - this.yaw) * alpha(15);
       const origin = me.points.head.clone();
-      origin.y = mix(me.scale * 1.503, origin.y, still ? 0.12 : 0.41);
-      origin.addScaledVector(front(this.yaw), 0.088);
+      const near = 1 - ease(0.55, 1.45, d.distance);
+      origin.y = mix(me.scale * 1.54, origin.y, still ? 0.1 : 0.34);
+      origin.addScaledVector(front(this.yaw), 0.044 - 0.082 * near);
       camera.position.copy(origin);
-      this.focus.lerp(other.points.sternum.clone().lerp(other.points.head, 0.21), alpha(16));
+      this.focus.lerp(other.points.sternum.clone().lerp(other.points.head, 0.233 + 0.39 * near), alpha(18));
       const focus = this.focus.clone().addScaledVector(right(this.yaw), this.orbit * 0.7);
       focus.y += this.elevated * 0.6;
       camera.lookAt(focus);
       camera.near = 0.042;
-      camera.fov = clamp(73 / Math.min(camera.aspect / 1.43, 1.1), 63, 88);
+      camera.fov = clamp(79 / Math.min(camera.aspect / 1.54, 1.05), 69, 88);
       return;
     }
     this.close = mix(this.close, close, alpha(still ? 10 : 15));
     const mid = me.pos.clone().lerp(other.pos, 0.5);
     const z = this.close;
-    mid.y = mix((me.scale + other.scale) * 0.422 + 0.04, 0.317, z);
-    const angle = targetAngle + mix(still ? 1.259 : 1.095, h?.under === me ? 1.121 : 2.312, z) + this.orbit;
+    if (h) mid.lerp(h.under.points.sternum, 0.209 * z);
+    mid.y = mix((me.scale + other.scale) * 0.403 + 0.011, 0.242, z);
+    const angle = targetAngle + mix(still ? 1.259 : 1.095, h?.under === me ? 0.765 : 2.602, z) + this.orbit;
     const speed = still ? 2.46 : 4.03;
     const error = delta(angle - this.yaw);
     this.yaw += this.cut ? error : clamp(error * alpha(still ? 4.45 : 7.86), -dt * speed, dt * speed);
     this.focus.lerp(mid, alpha(12));
     const fov = still ? 39.5 : 38.3;
-    const vertical = 1.082 + 0.185 * Math.max(0, d.distance - 1) + 0.079 * clamp(Math.abs(error));
+    const vertical = 1.024 + 0.167 * Math.max(0, d.distance - 1) + 0.079 * clamp(Math.abs(error));
     const horizontal = (d.distance * 0.5 + 0.696) / Math.max(0.37, camera.aspect);
     const dist = Math.max(vertical, horizontal) / Math.tan((fov * Math.PI) / 360);
     const gettingUp = h?.phase === 'rise' && h.fromFloor ? Math.sin(Math.PI * clamp(h.age / riseTime(h))) : 0;
-    const aim = mix(dist, Math.max(2.04, 1.69 / camera.aspect), z) + gettingUp * 0.796;
+    const aim = mix(dist, Math.max(still ? 2.063 : 1.731, 1.72 / camera.aspect), z) + gettingUp * 0.796;
     this.range = mix(this.range, aim, alpha(7.9));
-    this.lens(this.yaw, this.focus, this.range, mix(1.58, 3.036, z) + this.elevated, fov);
+    this.lens(this.yaw, this.focus, this.range, mix(1.404, still ? 2.57 : 2.206, z) + this.elevated, fov);
+    const required = clearance(camera, d);
+    // A boot may enter the frame very quickly. Return more slowly to
+    // the usual distance to avoid pumping with each step.
+    this.room = this.cut ? required : Math.max(required, mix(this.room, required, alpha(3.1)));
+    camera.translateZ(this.room);
     if (this.shake > 0 && !still) camera.position.x += Math.sin(state.time * 157) * this.shake;
     this.shake = Math.max(0, this.shake - dt * 0.27);
   }
