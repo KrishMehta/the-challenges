@@ -149,7 +149,8 @@ function lensLimits(camera: T.PerspectiveCamera, frame: SceneFrame, first: boole
   switch (frame.shot) {
     case 'home':
       return [end + 0.22, 0.0125];
-    case 'book':
+    case 'portrait':
+    case 'talk':
       return [end + 0.23, 0.013];
     case 'view':
       return [end + 0.21, 0.011 + frame.zoom * 0.004];

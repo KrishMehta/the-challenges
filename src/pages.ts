@@ -255,14 +255,21 @@ export function conversation(c: Campaign) {
           ? planned(c)
           : friend;
   const before = c.at === 'morning';
+  if (c.at === 'plan') {
+    const named = c.night.list === 'found';
+    const setting = tableau('portrait', [place(named ? opponent : 0, 0, 0, 0, 'view')], 'night');
+    setting.frame.yaw = named ? Math.PI + 0.469 : 1.913;
+    return setting;
+  }
+  const mode = before ? 'spar' : 'rest';
   const setting = tableau(
-    'book',
+    'talk',
     [
-      place(0, -0.119, 0.82, 0.075, before ? 'spar' : 'rest'),
-      place(opponent, 0.197, -0.61, Math.PI + 0.14, before ? 'spar' : 'rest')
+      place(0, -0.059, 0.634, -0.078, mode, before ? 3 : 0),
+      place(opponent, 0.052, -0.575, Math.PI - 0.102, mode, before ? 3 : 0)
     ],
     before || c.at === 'debrief' ? 'gym' : 'night'
   );
-  if (c.at === 'ward') setting.frame.cast.push({ fighter: place(3, 1.027, -1.034, 2.692), extra: true });
+  if (c.at === 'ward') setting.frame.cast.push({ fighter: place(3, 0.681, -0.898, 2.675), extra: true });
   return setting;
 }

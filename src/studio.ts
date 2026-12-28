@@ -13,7 +13,7 @@ import { createLens } from './world/lens';
 import { desk } from './world/ledger';
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
-export type Shot = 'home' | 'view' | 'walk' | 'list' | 'duel' | 'watch' | 'outside' | 'book' | 'quiet';
+export type Shot = 'home' | 'view' | 'walk' | 'list' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
 export type Cast = { fighter: Fighter; extra?: boolean; invisible?: boolean };
 export type SceneFrame = {
   shot: Shot;
@@ -351,37 +351,69 @@ export class Studio {
     c.near = 0.054;
     c.far = 148;
     c.zoom = 1;
-    const compact = c.aspect < 1;
+    const compact = c.aspect <= 1;
     this.cut ||= this.previous !== state.shot;
     this.previous = state.shot;
     this.first = this.first && state.shot === 'duel';
     const f = state.cast[0].fighter;
     const sway = this.prefs.motion ? 0 : Math.sin(this.motionTime * 0.206);
+    const spread = clamp(1.6 / c.aspect, 0.92, 1.6);
     switch (state.shot) {
-      case 'home':
+      case 'home': {
+        const distance = 3.86 + 0.046 * sway;
         this.lens(
-          0.827 + 0.032 * sway,
-          v(0, 0.879, 0),
-          compact ? 4.51 : 3.994 + 0.28 / Math.max(0.8, c.aspect),
-          1.37 + 0.04 * sway,
-          compact ? 43 : 34.5,
-          compact ? 0.038 : 0.233
+          -0.573 + 0.053 * sway,
+          v(0, compact ? 1.249 : 1.171, 0),
+          distance,
+          1.067 + 0.041 * sway,
+          compact ? clamp(25.5 / c.aspect, 34, 65) : 19.48 * spread,
+          compact ? 0 : 0.244 - 0.1 * clamp(c.aspect - 1.7)
+        );
+        if (compact) c.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.108, innerWidth, innerHeight);
+        break;
+      }
+      case 'talk': {
+        const partner = state.cast[1].fighter;
+        const h = 1.595 * partner.scale;
+        const formal = f.mode === 'spar';
+        const finish = partner.id === 8;
+        const y = h - (formal ? 0.405 : finish ? 0.162 : 0.223);
+        const dy = compact ? 0.19 : 0;
+        const height = formal ? 1.23 : 1.51;
+        this.lens(
+          (formal ? 0.586 : finish ? 0.209 : 0.255) + 0.028 * sway,
+          v(0, y - dy, 0),
+          formal ? 3.77 : 3.17,
+          height + 0.021 * sway,
+          compact ? 36 : (formal ? 19.21 : finish ? 15.41 : 17.08) * spread,
+          compact ? 0.03 : 0.244 - 0.046 * clamp(c.aspect - 1.79)
         );
         break;
-      case 'book':
-        this.lens(0.515 + 0.047 * sway, v(0, 1.051, 0), 3.734, 1.46, 33.4, 0.189);
+      }
+      case 'portrait': {
+        const height = 1.58 * f.scale;
+        this.lens(
+          state.yaw + sway * 0.036,
+          v(0, height - 0.161, 0),
+          2.02,
+          height - 0.11 + 0.034 * sway,
+          compact ? 37 : 24.38 * spread,
+          compact ? 0.01 : 0.236
+        );
         break;
+      }
       case 'view': {
         const z = state.zoom;
         const low = ease(0, 0.49, z);
         this.lens(
           Math.PI + state.yaw,
-          v(0, mix(0.887, 1.588, low) * f.scale, -0.041),
+          v(0, mix(compact ? 1.228 : 0.887, 1.588, low) * f.scale, -0.041),
           mix(compact ? 3.062 : 3.32, 0.69, z) * f.scale,
           mix(1.23, 1.62, low) * f.scale,
-          36,
+          compact ? mix(42, 56, z) : 36,
           compact ? 0 : 0.212
         );
+        if (compact) c.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.246, innerWidth, innerHeight);
         break;
       }
       case 'walk':

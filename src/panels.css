@@ -192,6 +192,10 @@ a.credit.selected { color: white; }
 .leaf .quote { font-weight: 470; font-size: 1.08em; color: inherit; line-height: 1.26; }
 .leaf .quote small { color: #6e4628; }
 .leaf i { display:block; text-align: right; font-size: 1.22em; }
+[data-screen=story] #screen::before {
+  background: linear-gradient(93deg,#06080bf2,#06090ee6 25%,#080b10bf 42%,#080a0f3d 60%,transparent 77%),
+    linear-gradient(0deg,#04060a80,transparent 21%,transparent 88%,#080a0b2e);
+}
 [data-screen=done] #screen::before { background: linear-gradient(90deg,#07090df5,#090b0fc9 34%,#080a0e37 65%,transparent); }
 .results .content { max-width: 24em; }
 @media (max-height: 640px) and (orientation:landscape) {
@@ -231,11 +235,19 @@ a.credit.selected { color: white; }
 @media (max-aspect-ratio: 1/1) {
   :root { --menu-w: 89vw; --left: 11.6vw; --edge-x: 6vw; --edge-y: max(2dvh,env(safe-area-inset-top)); }
   body { font-size: clamp(16px,2.3dvh,23px); }
-  .lobby { top: 48%; }
-  .lobby .menu { margin-top: 6dvh; }
-  .lobby .menu button { font-size: min(5.4vw,2.82dvh); min-height: max(41px,6.13dvh); }
-  .lobby .menu .ruling ~ button { font-size: min(4.7vw,2.53dvh); min-height: max(36px,5.34dvh); }
-  .identity .cadet { font-size: max(12px,1.74dvh); }
+  [data-screen='home'] #screen::before {
+    background: linear-gradient(#040508ef,#05070cb8 16%,transparent 27%,transparent 42%,#07090dbd 56%,#05070bee 77%,#07090df7);
+  }
+  .lobby {
+    --menu-w: min(89vw,59dvh);
+    height: 100%; width: var(--menu-w); top: 0; left: 50%; transform: translateX(-50%);
+  }
+  .lobby h1 { top: max(7.5dvh,calc(env(safe-area-inset-top) + 42px)); }
+  .lobby .menu { position: absolute; bottom: max(9dvh,calc(env(safe-area-inset-bottom) + 48px)); margin: 0 0 0 12%; width: 86%; }
+  .lobby .menu button { font-size: min(5.4vw,2.76dvh); min-height: max(33px,5.87dvh); }
+  .lobby .menu .ruling ~ button { font-size: min(4.7vw,2.44dvh); min-height: max(30px,5.05dvh); }
+  .identity { bottom: max(2.6dvh,calc(env(safe-area-inset-bottom) + 7px)); }
+  .identity .cadet { font-size: max(11px,1.62dvh); }
   .panel { width: 100%; padding-right: 8vw; }
   #screen:has(.panel)::before { background: linear-gradient(90deg,#050609ee,#06080cd9); }
   .panel h2 { font-size: 1.94em; }

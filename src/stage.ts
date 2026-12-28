@@ -1,6 +1,7 @@
 import { Sound, type Scene } from './audio';
 import { type Fighter, type Input } from './game/fighters';
-import { step } from './game/frame';
+import { front, step } from './game/frame';
+import { conversationPose } from './world/portraits';
 import { place, walk } from './game/venue';
 import { Controls, focusDefault, type Device, type Mode } from './input';
 import { Save } from './save';
@@ -19,21 +20,27 @@ export interface Run {
   hud: (device: Device, hints: boolean) => Readout;
 }
 export type Setting = { frame: SceneFrame; track: Scene; run?: Run; idle?: (dt: number) => void };
-export function tableau(shot: 'view' | 'book' | 'home', cast: Fighter[], track: Scene = 'menu'): Setting {
+export function tableau(shot: 'view' | 'talk' | 'portrait' | 'home', cast: Fighter[], track: Scene = 'menu'): Setting {
   const scene = frame();
   scene.shot = shot;
   scene.mood = track === 'night' ? 'night' : 'day';
   scene.cast = cast.map(fighter => ({ fighter }));
-  return {
-    frame: scene,
-    track,
-    idle: dt => {
-      for (const f of cast) walk(f, 0, 0, f.yaw, dt);
+  function idle(dt: number) {
+    for (const f of cast) {
+      if (cast.length < 2) walk(f, 0, 0, f.yaw, dt);
+      else conversationPose(f, f === cast[0] ? cast[1] : cast[0], dt);
     }
-  };
+  }
+  idle(0);
+  return { frame: scene, track, idle };
 }
 export function lobby() {
-  return tableau('home', [place(0, 0, 0.84, 0, 'spar'), place(6, 0, -0.84, Math.PI, 'spar')]);
+  const angle = -1.26;
+  const seat = front(angle).multiplyScalar(0.599);
+  return tableau('home', [
+    place(0, -seat.x, -seat.z, angle, 'spar'),
+    place(6, seat.x, seat.z, angle + Math.PI, 'spar')
+  ]);
 }
 
 const screen = document.getElementById('screen')!;

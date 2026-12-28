@@ -2,8 +2,8 @@ import { type Fighter, fighter, pose } from './fighters';
 import { clamp, delta, front, heading, q, step, v } from './frame';
 import { standing, stepFeet } from './motion';
 
-export function place(id: number, x: number, z: number, yaw = 0, mode: Fighter['mode'] = 'rest') {
-  const actor = fighter(id, z, yaw);
+export function place(id: number, x: number, z: number, yaw = 0, mode: Fighter['mode'] = 'rest', knives = 0) {
+  const actor = fighter(id, z, yaw, knives);
   actor.mode = mode;
   actor.pos.x = x;
   stepFeet(actor, 0, true);
