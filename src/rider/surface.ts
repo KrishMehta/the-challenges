@@ -1,4 +1,5 @@
 import { ShaderChunk, type MeshStandardMaterial, type Vector3 } from 'three';
+import { leatherColour } from '../world/albedo';
 
 /** The grazing part of the diffuse lobe is broader on skin, especially
  * in the red wavelengths. Keep the specular lobe and visibility tests
@@ -181,6 +182,7 @@ export function trainingKit(material: MeshStandardMaterial, wear: Vector3) {
     const lights =
       'uniform vec3 wear; varying vec3 kit; float uncovered;\n' + skinLighting('.56*uncovered') + hallReflection;
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', leatherColour)
       .replace('#include <lights_physical_pars_fragment>', lights)
       .replace(
         '#include <roughnessmap_fragment>',

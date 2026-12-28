@@ -75,6 +75,7 @@ function asset(name: string): Promise<THREE.Group> {
           ) {
             throw new Error('Missing rider texture for ' + name + '/' + node.name);
           }
+          if (costume) material.map.colorSpace = THREE.NoColorSpace;
           // The two cuts use one atlas and all portraits share several
           // charts. GLTFLoader's cache ends at each file, so intern these
           // textures across files before the renderer allocates GPU storage.

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { patrol, sight } from '../../game/venue';
+import { leatherColour } from '../albedo';
 import { bay, endWall } from './masonry';
 import { air, type Air } from './air';
 
@@ -117,6 +118,7 @@ function floorMaterial(map: T.Texture, atmosphere: Air, normal: T.Texture | null
       'varying vec3 vHall;\n' +
       air +
       shader.fragmentShader
+        .replace('#include <map_fragment>', normal ? leatherColour : '#include <map_fragment>')
         .replace('#include <lights_fragment_begin>', light)
         .replace(
           '#include <normal_fragment_maps>',

@@ -16,7 +16,7 @@ export function hallMaps() {
   const names = Object.keys(tiles) as Array<keyof typeof tiles>;
   for (const name of names) {
     const texture = (maps[name] = new T.Texture());
-    if (name !== 'leather-n') texture.colorSpace = T.SRGBColorSpace;
+    if (name !== 'leather-n' && name !== 'leather') texture.colorSpace = T.SRGBColorSpace;
     if (!name.startsWith('ridge')) texture.wrapS = texture.wrapT = T.RepeatWrapping;
     texture.anisotropy = name.startsWith('leather') ? 8 : 2;
   }
