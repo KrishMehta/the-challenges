@@ -1,4 +1,4 @@
-import type { MeshStandardMaterial } from 'three';
+import { ShaderChunk, type MeshStandardMaterial } from 'three';
 
 // Shadowed direct lighting for cylindrical fibres. The two elongated highlights
 // sit at different offsets along a strand. The broader one picks up the dye.
@@ -37,27 +37,42 @@ void strandLight(const in IncidentLight light, const in vec3 position,
 #define RE_Direct strandLight
 `;
 
+// Thin ribbons can cross a multisampled pixel without covering its
+// centre. Interpolate inside the triangle so those samples cannot see
+// a neighbouring strip from the atlas.
+function centroid(chunk: string) {
+  return chunk.replaceAll('varying ', 'centroid varying ');
+}
+
 /** Keep the existing skinned glTF material, maps, shadow and fog passes. */
 export function dressHair(material: MeshStandardMaterial) {
   material.transparent = true;
-  material.alphaTest = 0.109;
+  material.alphaToCoverage = true;
+  material.alphaTest = 0.07;
   material.forceSinglePass = true;
   material.onBeforeCompile = shader => {
     shader.vertexShader =
       'varying vec3 capNormal;\n' +
-      shader.vertexShader.replace(
-        '#include <skinnormal_vertex>',
-        /* glsl */ `
+      shader.vertexShader
+        .replace('#include <uv_pars_vertex>', centroid(ShaderChunk.uv_pars_vertex))
+        .replace(
+          '#include <skinnormal_vertex>',
+          /* glsl */ `
         #include <skinnormal_vertex>
         vec3 root = (position - vec3(0.,1.657,-.039)) * vec3(1.28,1.,.94);
         capNormal = normalize(normalMatrix * mat3(skinMatrix) * root);
       `
-      );
+        );
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <uv_pars_fragment>', centroid(ShaderChunk.uv_pars_fragment))
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + scattering)
       .replace(
         '#include <alphatest_fragment>',
         /* glsl */ `
+        float wisp = vMapUv.x < .019 ? 1. : 0.;
+        float closeUp = 1. - smoothstep(.42,1.87,length(vViewPosition));
+        float veil = vMapUv.x > .35 && vMapUv.x < .625 ? 1. : 0.;
+        float loose = vMapUv.x > .2 && vMapUv.x < .35 ? 1. : 0.;
         if (vMapUv.x > .75) diffuseColor.a *= smoothstep(.025, .113, vMapUv.y);
         if (vMapUv.x > .20 && vMapUv.x < .75) {
           diffuseColor.a *= smoothstep(.022, .155, vMapUv.y);
@@ -65,7 +80,11 @@ export function dressHair(material: MeshStandardMaterial) {
           diffuseColor.a *= vMapUv.x < .35 ? .853 : .764;
         }
         freeEnds = (1. - diffuseColor.a) * .17;
-        diffuseColor.a = smoothstep(alphaTest, .93, diffuseColor.a);
+        // Both coverage and normal blending use alpha. Split the
+        // attenuation across those two operations.
+        diffuseColor.a = sqrt(smoothstep(alphaTest, .96, diffuseColor.a));
+        diffuseColor.a *= mix(1.,.58*closeUp,wisp);
+        diffuseColor.a *= mix(1.,.63+.31*closeUp,veil);
         if (diffuseColor.a <= .052) discard;
         diffuseColor.rgb *= 1.45;
       `
@@ -74,6 +93,7 @@ export function dressHair(material: MeshStandardMaterial) {
         '#include <normal_fragment_maps>',
         /* glsl */ `
         #include <normal_fragment_maps>
+        normal = normalize(mix(normal,normalize(capNormal),.19+.31*veil+.19*wisp));
         fibre = tbn[1] * inversesqrt(max(.000001, dot(tbn[1], tbn[1])));
         fibreVariation = clamp(1.18*(sampledDiffuseColor.g - .41), -.40, .50);
       `
@@ -102,13 +122,10 @@ export function dressHair(material: MeshStandardMaterial) {
           float glow = behind * toward * rim * luma * luma;
           // Dark clumps absorb much more light than isolated fibres.
           float pigment = smoothstep(.002, .092, diffuseColor.r);
-          float wisp = vMapUv.x < .019 ? 1. : .0;
-          float veil = vMapUv.x > .50 && vMapUv.x < .625 ? 1. : .0;
           // At full-body distance the last flyaway occupies a fraction of
           // one pixel. Soften isolated specular peaks as fibres merge.
-          float closeUp = 1. - smoothstep(.52,2.65,length(vViewPosition));
-          float scatter = (.032 + 1.57*freeEnds) * (.42 + .85*pigment);
-          scatter += (.175*wisp + .135*veil) * strand;
+          float scatter = (.021 + .74*freeEnds) * (.42 + .85*pigment);
+          scatter += (.017*wisp + .042*veil) * strand;
           outgoingLight += red * glow * scatter * (.55+.74*strand) * (.48+.52*closeUp);
           // Overcast daylight on the raised, reflective surfaces of each
           // lock. A stray that rises above the crown catches the low sun.
@@ -123,6 +140,11 @@ export function dressHair(material: MeshStandardMaterial) {
             (.009 + .024*pigment) * strand*strand * (.34+gloss);
           outgoingLight += vec3(.02,.019,.018) * wisp * (rim + .17*sky) * strand * closeUp;
         #endif
+        // Keep the low sun from turning subpixel flyaways into
+        // isolated bright points as the camera tracks the fight.
+        float peak = max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+        float soften = wisp*2.61 + veil*1.21 + loose*.51;
+        outgoingLight /= 1.+soften*max(0.,peak-.164*closeUp);
         #include <opaque_fragment>
       `
       );

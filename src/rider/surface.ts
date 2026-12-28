@@ -4,9 +4,9 @@ import { ShaderChunk, type MeshStandardMaterial } from 'three';
  * in the red wavelengths. Keep the specular lobe and visibility tests
  * from the original GGX material. Works in the sun and in the viewer. */
 export function skin(material: MeshStandardMaterial) {
-  material.roughness = 0.493;
-  material.normalScale.multiplyScalar(1.43);
-  material.normalMap?.repeat.set(3.24, 2.55);
+  material.roughness = 0.501;
+  material.normalScale.setScalar(0.49);
+  material.normalMap?.repeat.set(2.67, 2.24);
   material.customProgramCacheKey = () => 'rider-skin';
   material.onBeforeCompile = shader => {
     const lights = ShaderChunk.lights_physical_pars_fragment.replace(
@@ -20,17 +20,19 @@ export function skin(material: MeshStandardMaterial) {
     // Use the overall outline of the head for transmission. A tiny
     // concavity at the lips or between the teeth is not a silhouette.
     shader.vertexShader =
-      'varying vec3 cranium;\n' +
+      'varying vec3 cranium; varying float neckline; varying vec2 pores;\n' +
       shader.vertexShader.replace(
         '#include <skinnormal_vertex>',
         `
         #include <skinnormal_vertex>
         vec3 radial=(position-vec3(0.,1.622,-.043))*vec3(1.36,.82,1.);
         cranium=normalMatrix*mat3(skinMatrix)*radial;
+        pores=vec2(position.x*147.,(position.y+.21*position.z)*129.);
+        neckline=(1.-smoothstep(1.474,1.565,position.y)) * smoothstep(-.15,-.07,position.z);
       `
       );
     shader.fragmentShader =
-      'varying vec3 cranium;\n' +
+      'varying vec3 cranium; varying float neckline; varying vec2 pores;\n' +
       shader.fragmentShader
         .replace('#include <lights_physical_pars_fragment>', lights)
         .replace(
@@ -43,14 +45,43 @@ export function skin(material: MeshStandardMaterial) {
         vec2 eye = vec2(p.x-.017,abs(p.y)-.125);
         float lid = 1.-smoothstep(.005,.040,length(eye*vec2(1.,.48)));
         float lips = 1.-smoothstep(.027,.061,length((p-vec2(.28,0.))*vec2(1.,.43)));
-        float face = 1.-smoothstep(.23,.47,length(p-vec2(.08,0.)));
-        float t = 1.-smoothstep(.015,.12,length(vec2(.43*(p.x-.08),p.y)));
-        roughnessFactor += .058*(1.-face)-.045*t-.039*lips-.057*lid;
-        vec3 pigment=diffuseColor.rgb;
-        float blush=dot(pigment,vec3(.24,.65,.11));
-        // Retain the darker vermilion edge in each individual albedo.
-        diffuseColor.rgb=mix(pigment,vec3(blush),.092*lips);
-        roughnessFactor += .03*(1.-smoothstep(.08,.32,dot(diffuseColor.rgb,vec3(.25,.6,.15))));
+        float face = 1.-smoothstep(.23,.44,length(p-vec2(.08,0.)));
+        float tZone = 1.-smoothstep(.015,.12,length(vec2(.43*(p.x-.08),p.y)));
+        float temple = 1.-smoothstep(.18,.29,abs(p.y));
+        float forehead = smoothstep(.182,.24,vMapUv.x)*(1.-smoothstep(.31,.378,vMapUv.x));
+        float cheek = 1.-smoothstep(.016,.066,length(vec2(p.x-.106,abs(p.y)-.173)));
+        float film = max(.87*cheek,max(temple*forehead,.65*tZone));
+        roughnessFactor += .054*(1.-face)-.093*film-.088*lips-.071*lid;
+
+        // More red reaches the surface around the nose and cheekbones.
+        // Leave teeth, undercuts and the darker vermilion edge intact.
+        // On the bridge and around the nostrils, scatter a little of
+        // the neighbouring pigment beneath the surface relief.
+        float bridge = 1.-smoothstep(.021,.097,length(vec2((p.x-.146)*.61,p.y)));
+        vec3 scatter = texture2D(map,vMapUv,2.48).rgb * diffuse * vColor.rgb;
+        vec3 pigment = mix(diffuseColor.rgb,scatter,.49*bridge);
+        float blush = dot(pigment,vec3(.24,.65,.11));
+        float warmth = 1.-smoothstep(.29,.66,pigment.g/max(.01,pigment.r));
+        pigment = mix(pigment,vec3(blush),.051+.115*warmth+.033*lips);
+        pigment *= vec3(.854,.941,1.074);
+        pigment *= mix(vec3(1.),vec3(1.075,.928,.921),cheek);
+        diffuseColor.rgb = pigment*(1.-.38*neckline);
+        roughnessFactor += .03*(1.-smoothstep(.08,.32,blush));
+
+        // Droplets stay on the same follicles as the head turns. Fade the
+        // small ones by the projected size of their cell to avoid sparkle.
+        vec2 cells = pores;
+        vec3 seed = fract(floor(cells).xyx * vec3(.1031,.1030,.0973));
+        seed += dot(seed,seed.yzx + 33.33);
+        seed = fract((seed.xxy + seed.yzz) * seed.zyx);
+        vec2 d = fract(cells) - (.168 + .664*seed.xy);
+        d.y *= .76;
+        float r = dot(d,d);
+        float area = max(.001,length(fwidth(cells)));
+        float drops = film * smoothstep(.57,1.,seed.z) * (1.-smoothstep(.14,.43,area));
+        float bead = drops*(1.-smoothstep(.002,.026,r));
+        roughnessFactor -= .055 * bead;
+        diffuseColor.rgb *= 1. - .14*bead;
       `
         )
         .replace(
@@ -64,7 +95,8 @@ export function skin(material: MeshStandardMaterial) {
         float proximity = 1.-smoothstep(1.75,3.35,length(vViewPosition));
         // Keep pore relief on the surface under grazing light, even
         // where two adjacent fragments have nearly identical albedo.
-        normal=normalize(normal-vec3(slope,0.)*.84*proximity*face);
+        normal = normalize(normal-vec3(slope,0.)*.58*proximity*face+
+                           (d.x*tbn[0]+d.y*tbn[1])*(bead*4.1));
       `
         )
         .replace(
@@ -83,7 +115,15 @@ export function skin(material: MeshStandardMaterial) {
           float spect = smoothstep(.44,.92,-dot(geometryViewDir,sun));
           fuzz += vec3(.151,.083,.032)*directionalLights[0].color*grazing*toward*spect;
         #endif
-        outgoingLight = totalDiffuse + totalSpecular * .683 + totalEmissiveRadiance + fuzz;
+        // Diffuse skylight in the fine film of moisture, with a narrower
+        // window reflection at the lower lid, lip and brow.
+        vec3 trace = reflect(-geometryViewDir,normal);
+        float sky = smoothstep(.0,.7,trace.y);
+        vec2 top = (trace.xy - vec2(-.31,.49))*vec2(1.,1.6);
+        float windowLight = exp2(-6.*dot(top,top))*smoothstep(.0,.58,trace.z);
+        vec3 glint = vec3(.74,.876,1.)*(.008*sky + .044*windowLight)*(.45+.91*film+.82*lips+1.29*lid);
+        glint += vec3(.76,.893,1.)*bead*(.01+.128*windowLight+.053*sky);
+        outgoingLight = totalDiffuse + totalSpecular*(.58+.25*film+.17*lid) + totalEmissiveRadiance + fuzz + glint;
         #include <opaque_fragment>
       `
         );
@@ -142,42 +182,35 @@ export function cornea(material: MeshStandardMaterial) {
         float iris = 1.-smoothstep(.94,1.05,radial);
         // The sclera is off-white. An optically deeper iris catches
         // more of the sky through its lower half, beneath the upper lid.
-        float shade = .92-.218*smoothstep(1.02,1.66,radial);
-        float rim = smoothstep(.77,.98,radial);
-        float light = (1.89 + .92*disc.y)*(1.-.39*rim);
-        diffuseColor.rgb *= mix(vec3(1.48,1.13,.87)*shade,vec3(1.06,1.,.8)*light,iris);
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.24,.65,.11))),.192*iris);
+        float shade = .93-.263*smoothstep(1.02,1.74,radial);
+        float rim = smoothstep(.73,.98,radial);
+        float light = (.88 + .91*smoothstep(-.38,.77,disc.y))*(1.-.55*rim);
+        diffuseColor.rgb *= mix(vec3(.99,1.056,1.057)*shade,vec3(.79,.976,1.22)*light,iris);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.24,.65,.11))),.13*iris);
       `
       )
       .replace(
         '#include <opaque_fragment>',
         `
         vec3 glance = reflect(-geometryViewDir,normal);
-        // A narrow break in the clouds and a broad cool sky reflection.
-        vec3 skylight = inverseTransformDirection(glance,viewMatrix);
-        float sky = smoothstep(-.24,.42,skylight.y);
-        // A long skylight and two bright openings between peaks. Integrate
-        // the reflection over each pixel so a catchlight stays steady on
-        // a moving eye rather than popping in and out at full length.
-        vec2 pixel = fwidth(skylight.xy);
-        float footprint = min(.5,dot(pixel,pixel)*.073);
-        vec2 a = (skylight.xy-vec2(-.577,-.118))*vec2(.84,1.48);
-        vec2 b = (skylight.xy-vec2(-.21,-.082))*vec2(1.08,1.64);
-        float spot = .91*exp(-dot(a,a)/(.0052+footprint))/(1.+footprint/.0052)
-                   + .18*exp(-dot(b,b)/(.011+footprint))/(1.+footprint/.011);
-        float opening=smoothstep(.27,.73,skylight.z);
-        float dawn=exp(-pow(abs(skylight.y+.017)*5.,2.))*opening;
-        float wet=mix(.21,1.,iris);
-        float broad=mix(.74,.43,iris);
-        vec3 reflection=(vec3(.022,.025,.031)*sky + vec3(.014,.013,.012)*dawn)*broad
-                      + vec3(1.04,1.,.94)*spot*opening;
-        // Soft ambient light scattered through the aqueous layer tints
-        // the dark pupil, strongest where it reflects the sky above.
-        reflection += vec3(.005,.0045,.0041)*iris*(.75+.25*sky);
-        // Light diffuses through the sclera. A small fraction also
-        // reaches the lower lid when the eye is in shadow.
-        vec3 whiteBounce=diffuseColor.rgb*vec3(.156,.126,.098)*(1.-iris);
-        outgoingLight = totalDiffuse + whiteBounce + min(totalSpecular,vec3(.083))*.35 + wet*reflection;
+        // Two adjacent high panes in the cornea. Keep the reflection
+        // moving independently of the pigment and integrate its area over
+        // the pixel footprint to retain a catchlight during a fast turn.
+        vec2 lens = mix(glance.xy,disc*vec2(1.31,-1.31),.34);
+        vec2 dx = fwidth(lens);
+        float footprint = min(.63,dot(dx,dx)*.094);
+        vec2 a = (lens-vec2(-.369,.109))*vec2(1.2,.88);
+        vec2 b = (lens-vec2(-.187,.157))*vec2(1.33,1.);
+        float spot = 1.79*exp(-dot(a,a)/(.013+footprint))/(1.+footprint/.013)
+                   + .32*exp(-dot(b,b)/(.006+footprint))/(1.+footprint/.006);
+        float sky = smoothstep(-.09,.43,glance.y);
+        float opening = smoothstep(.06,.68,glance.z);
+        float dawn = exp2(-18.*(glance.y-.17)*(glance.y-.17))*opening;
+        vec3 reflection = vec3(.017,.022,.034)*sky + vec3(.011,.012,.013)*dawn
+                        + vec3(1.,1.,.96)*spot*opening;
+        vec3 whiteBounce = diffuseColor.rgb*vec3(.145,.146,.159)*(1.-iris);
+        outgoingLight = totalDiffuse + whiteBounce + min(totalSpecular,vec3(.078))*.41 +
+                        mix(.23,1.,iris)*reflection;
         #include <opaque_fragment>
       `
       );
