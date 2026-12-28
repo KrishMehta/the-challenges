@@ -12,7 +12,7 @@ import { Rig } from './rig';
 import { cadets, type Fighter } from '../game/fighters';
 import { v } from '../game/frame';
 import { beltHilt, heldBlade, sockets } from '../game/weapons';
-import { dagger, sheath, turnBlade } from './steel';
+import { dagger, seatSheath, sheath, turnBlade } from './steel';
 import { shadowOnly } from '../world/contact';
 
 const library = new Map<string, Promise<THREE.Group>>();
@@ -171,7 +171,7 @@ export async function loadFighter(id: number, background = false, light = false)
             .applyQuaternion(f.form.pelvis)
             .addScaledVector(f.form.hip, 1 / f.scale)
             .addScaledVector(f.pos, -1 / f.scale);
-          scabbard.quaternion.copy(f.form.pelvis).multiply(slot.rotation);
+          seatSheath(scabbard.quaternion, i, f);
           scabbard.scale.setScalar(1 / f.scale);
         }
         blade.visible = f.blades.includes(i);

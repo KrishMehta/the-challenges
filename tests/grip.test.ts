@@ -5,10 +5,11 @@ import { Bone, Quaternion, Skeleton } from 'three';
 
 import { Duel } from '../src/game/duel';
 import { imogen, neutral, xaden } from '../src/game/fighters';
-import { q, v } from '../src/game/frame';
-import { bladeLength, heldBlade, sockets } from '../src/game/weapons';
+import { q, step, v } from '../src/game/frame';
+import { lock, onMat, phase } from '../src/game/grapple';
+import { beltHilt, bladeLength, heldBlade, sockets } from '../src/game/weapons';
 import { Rig } from '../src/rider/rig';
-import { dagger, turnBlade } from '../src/rider/steel';
+import { dagger, seatSheath, sheath, turnBlade } from '../src/rider/steel';
 
 function uniform(broad: boolean) {
   const glb = readFileSync('public/rider/uniform-' + (broad ? 'm' : 'f') + '.glb');
@@ -62,7 +63,9 @@ test('Keep the skinned hand on each hilt through the draw, thrust and release', 
         const grip = v(-0.038, -0.07, 0).multiplyScalar(f.broad ? 1.06 : 0.96).applyQuaternion(q(0, 0, 0.424));
         hand.localToWorld(grip).multiplyScalar(f.scale).add(f.pos);
         const { base, axis, tip: contact } = heldBlade(f);
-        const seat = f.form.pelvis.clone().multiply(sockets[slot].rotation);
+        const seat = new Quaternion();
+        seatSheath(seat, slot, f);
+        assert.ok(seat.angleTo(f.form.pelvis.clone().multiply(sockets[slot].rotation)) < 1e-6);
         turnBlade(blade.quaternion, axis, seat, f.move === 'draw' ? f.age : 1, f.yaw);
         if (lastBlade) assert.ok(blade.quaternion.angleTo(lastBlade) < 0.3, 'blade flipped');
         else assert.ok(blade.quaternion.angleTo(seat) < 1e-6);
@@ -74,6 +77,41 @@ test('Keep the skinned hand on each hilt through the draw, thrust and release', 
         assert.ok(offset.cross(axis).length() < 0.002, 'grip missed the hilt');
       }
       assert.equal(f.stats.throws, 1);
+    }
+  }
+});
+
+test('Keep the guard and sheath above the mat through pins, knockouts and recovery', () => {
+  const positions = sockets.map((_, i) => [dagger(), sheath(i)].map(mesh => mesh.geometry.attributes.position));
+  const rotation = new Quaternion(), point = v(), up = v();
+  for (const player of [0, xaden]) {
+    for (const fall of ['down', 'cast'] as const) {
+      const { you, rival } = new Duel({ player, opponent: 11, armed: true });
+      const grip = lock(rival, you, 0, false);
+      const sequence = fall === 'cast' ? (['cast', 'pin', 'rise'] as const) : (['down'] as const);
+      for (const stage of sequence) {
+        phase(grip, stage);
+        for (let tick = 0; tick <= (stage === 'rise' ? 160 : 80); tick += 4) {
+          grip.age = tick * step;
+          if (stage === 'pin') {
+            grip.lift = Math.sin(Math.PI * tick / 80);
+            grip.roll = -0.9 * grip.lift;
+          }
+          onMat(grip);
+          for (const [slot, parts] of positions.entries()) {
+            const height = beltHilt(you, slot).y;
+            seatSheath(rotation, slot, you);
+            up.set(0, 1, 0).applyQuaternion(rotation.invert());
+            for (const vertices of parts) {
+              let clearance = Infinity;
+              for (let index = 0; index < vertices.count; index++) {
+                clearance = Math.min(clearance, height + point.fromBufferAttribute(vertices, index).dot(up));
+              }
+              assert.ok(clearance > 0, `${stage} at ${tick} left slot ${slot} inside the mat`);
+            }
+          }
+        }
+      }
     }
   }
 });

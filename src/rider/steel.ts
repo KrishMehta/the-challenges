@@ -1,5 +1,6 @@
 import * as T from 'three';
 
+import type { Fighter } from '../game/fighters';
 import { ease, q, v } from '../game/frame';
 import { bladeLength, sockets } from '../game/weapons';
 import { hallReflection } from './surface';
@@ -20,6 +21,7 @@ const brass = surface(0xc39a61, 0.311, 0.79);
 const bronze = surface(0x806347, 0.396, 0.73);
 const hide = surface(0x322527, 0.604, 0, -1);
 const strap = surface(0x271d20, 0.654, 0);
+const rearLoop = { ...strap, kind: 4 };
 const braid = surface(0x322222, 0.602, 0, 1);
 const lining = surface(0x150f10, 0.859, 0);
 
@@ -165,7 +167,7 @@ function fasten(form: Forge, slot: number) {
         .sub(path[Math.max(i - 1, 0)]).cross(width).normalize().multiplyScalar(3.5);
       const strip = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) =>
         p.clone().addScaledVector(width, a).addScaledVector(thick, b));
-      if (last) form.join(last, strip, strap);
+      if (last) form.join(last, strip, slot === 1 ? rearLoop : strap);
       last = strip;
     }
   }
@@ -191,7 +193,17 @@ material.onBeforeCompile = shader => {
   const params = 'varying vec3 stock; varying vec3 metalwork;\n';
   shader.vertexShader = 'attribute vec3 finish;\n' + params + shader.vertexShader.replace(
     '#include <begin_vertex>',
-    '#include <begin_vertex>\nstock=position*1000.; metalwork=finish;'
+    `#include <begin_vertex>
+    stock=position*1000.;
+    metalwork=finish;
+    if (finish.z > 3.5) {
+      // Unwind the top of the rear loop as the guard rolls over.
+      float s = clamp(-modelMatrix[2].y,0.,1.);
+      float c = sqrt(1.-s*s);
+      float fix = 1.-smoothstep(.025,.109,position.y);
+      transformed.xz = mix(position.xz,mat2(c,s,-s,c)*position.xz,fix);
+      metalwork.z=0.;
+    }`
   );
   shader.fragmentShader = params + shader.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + hallReflection)
@@ -298,4 +310,29 @@ export function turnBlade(rotation: T.Quaternion, axis: T.Vector3, seat: T.Quate
   const start = v(0, 1, 0).applyQuaternion(seat);
   const roll = new T.Quaternion().setFromUnitVectors(forward, start).multiply(rest).invert().multiply(seat);
   rotation.multiply(roll.slerp(identity, ease(0.255, 0.407, age)));
+}
+
+// The belt loops pivot around a fixed hilt when a rider lands on their
+// back. Keep the chape clear of the mat and turn the guard on its flat.
+export function seatSheath(rotation: T.Quaternion, slot: number, f: Fighter) {
+  const { hip, pelvis } = f.form;
+  rotation.copy(pelvis).multiply(sockets[slot].rotation);
+  if (slot === 2 || hip.y > 0.48) return;
+  const height = hip.y + sockets[slot].point.clone().applyQuaternion(pelvis).y * f.scale;
+  const axis = v(0, 1, 0).applyQuaternion(rotation);
+  const tilt = 1 - ease(0.203, 0.471, hip.y);
+  const next = axis.clone().addScaledVector(v(1, 0, 0).applyQuaternion(pelvis), tilt * (slot === 0 ? 0.312 : 0.109));
+  // Limit the downward slope at both ends of the sheath, in metres.
+  const floor = Math.min(1, Math.max((0.009 - height) / 0.331, (0.021 - height) / 0.078));
+  next.normalize();
+  if (next.y < floor) {
+    next.setY(0).setLength(Math.sqrt(1 - floor * floor));
+    next.y = floor;
+  }
+  rotation.premultiply(new T.Quaternion().setFromUnitVectors(axis, next));
+  if (slot === 1) {
+    const up = v(0, 1, 0).applyQuaternion(rotation.clone().invert());
+    const roll = 1 - ease(0.012, 0.153, height + next.y * 0.079);
+    rotation.multiply(q(0, roll * Math.atan2(-up.x, -up.z)));
+  }
 }
