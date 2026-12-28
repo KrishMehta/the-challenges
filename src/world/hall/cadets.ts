@@ -204,7 +204,9 @@ export async function crowd(group: T.Group, atmosphere: Air) {
     camera: T.PerspectiveCamera,
     quality: number,
     quiet: boolean,
-    reaction: number
+    reaction: number,
+    focus: number,
+    separation: number
   ) {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -227,10 +229,20 @@ export async function crowd(group: T.Group, atmosphere: Air) {
         dy = p.y + 0.86 - view[13],
         dz = p.z - view[14];
       const distance = dx * dx + dy * dy + dz * dz;
-      if (distance < 9) {
+      if (distance < 9 || focus > 0) {
         const lateral = Math.abs(view[0] * dx + view[1] * dy + view[2] * dz);
         const clearance = Math.max(smoothstep(lateral, 1.35, 1.68), smoothstep(distance, 5.4, 9));
         opacity *= smoothstep(distance, 2.1, 3.8) * clearance;
+        // A narrow view can put the camera in the next bay. Clear the
+        // entire sightline to both fighters, even beyond the near fade.
+        if (focus > 0 && p.y < 1) {
+          const depth = -(view[8] * dx + view[9] * dy + view[10] * dz);
+          const margin = (p.role ? 1.45 : 0.51) + clamp(depth / focus, 0, 1) * (0.71 + separation * 0.5);
+          opacity *= Math.max(
+            smoothstep(depth, focus - 0.33, focus + 0.67),
+            smoothstep(lateral, margin, margin + 0.45)
+          );
+        }
         if (opacity <= 0.005) continue;
       }
       const w = p.phase + t * 1.7;

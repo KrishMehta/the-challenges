@@ -11,11 +11,11 @@ const relative = v(),
 // Measure the extra distance needed to fit the live pose in the view.
 // The centres of two bodies are a poor proxy for the heels on a long
 // step, and worse still when the two riders separate after a pin.
-export function clearance(camera: PerspectiveCamera, duel: Duel) {
+export function clearance(camera: PerspectiveCamera, duel: Duel, width = 1, height = 1) {
   view.copy(camera.quaternion).invert();
   const slope = Math.tan((camera.fov * Math.PI) / 360);
-  const x = 1 / (slope * camera.aspect * 0.938);
-  const y = 1 / (slope * 0.945);
+  const x = 1 / (slope * camera.aspect * 0.938 * width);
+  const y = 1 / (slope * 0.945 * height);
   let back = 0;
   function include(point: Vector3, radius: number) {
     const p = relative.subVectors(point, camera.position).applyQuaternion(view);

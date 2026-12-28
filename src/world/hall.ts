@@ -118,7 +118,9 @@ export function createHall(scene: T.Scene) {
     camera: T.PerspectiveCamera,
     quality: number,
     mood: HallMood = 'day',
-    reaction = 0
+    reaction = 0,
+    focus = 0,
+    separation = 0
   ) {
     const target = mood === 'night' ? 1 : 0;
     night.value = initialized ? T.MathUtils.damp(night.value, target, 3.7, dt) : target;
@@ -128,7 +130,7 @@ export function createHall(scene: T.Scene) {
     atmosphere.airTime.value = timeSeconds;
     atmosphere.detail.value = quality;
     effects(timeSeconds, quality);
-    cadets?.(dt, timeSeconds, camera, quality, mood === 'quiet', reaction);
+    cadets?.(dt, timeSeconds, camera, quality, mood === 'quiet', reaction, focus, separation);
   }
   lighting(1, 0);
   return { group, ready, update, timber: maps.timber };

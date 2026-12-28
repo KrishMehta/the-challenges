@@ -86,6 +86,19 @@ try {
   await click('set-quality');
   await click('back');
   log('Stored motion, quality and difficulty. Refresh stayed at ' + page.url());
+  await click('training');
+  for (const [index, name] of ['rush', 'guard', 'escape', 'disarm'].entries()) {
+    if (index) await key.press('ArrowDown');
+    const title = await action('lesson-' + name).textContent();
+    await page.waitForFunction(expected => document.getElementById('demo-name')?.textContent === expected, title);
+    await snap('demo-' + name, 960);
+  }
+  await key.press('ArrowUp');
+  await key.press('ArrowUp');
+  await key.press('Escape');
+  await screen('home');
+  assert.deepEqual((await saved()).record.lessons, []);
+  log('Selected all four live demonstrations and left Training without recording a lesson.');
   await lesson('guard', 2010);
   await lesson('disarm', 2760);
   await click('free');

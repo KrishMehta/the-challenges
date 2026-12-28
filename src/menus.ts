@@ -93,16 +93,31 @@ export const exercises = {
 };
 export type Drill = keyof typeof exercises;
 export function training(data: Journal) {
-  return panel(
-    'Practice · Instant reset',
-    'Training',
-    `<p>Repeat a single exchange with a partner. You can reset at any point. Your campaign stays where you left it.</p>` +
-      actions(
-        (Object.keys(exercises) as Drill[])
-          .map(k => button('lesson-' + k, check(exercises[k].title, data.record.lessons.includes(k))))
-          .join('')
-      ) +
-      link('home', 'Main menu')
+  return (
+    panel(
+      'Practice · Instant reset',
+      'Training',
+      `<p>Repeat a single exchange with a partner. You can reset at any point. Your campaign stays where you left it.</p>` +
+        actions(
+          (Object.keys(exercises) as Drill[])
+            .map(
+              k =>
+                `<div class="exercise">` +
+                button(
+                  'lesson-' + k,
+                  check(exercises[k].title, data.record.lessons.includes(k)),
+                  false,
+                  `data-demo="${k}"`
+                ) +
+                utility('preview-' + k, 'Preview ' + exercises[k].title, 'eye') +
+                '</div>'
+            )
+            .join('')
+        ) +
+        '<p id="demo-tip"></p>' +
+        link('home', 'Main menu'),
+      'practice'
+    ) + '<div class="demo-name"><small>Demonstration</small><span id="demo-name"></span></div>'
   );
 }
 
@@ -167,7 +182,7 @@ export function settings(p: Preferences) {
   const row = (k: string, name: string, value: string) =>
     `<button class="setting" data-action="set-${k}"><span>${name}</span><b>${value}</b></button>`;
   const range = (k: 'volume' | 'score' | 'effects', name: string) => `<label class="setting">
-    <span>${name}</span><input type="range" min="0" max="100" step="1" aria-label="${name}" data-volume="${k}" value="${Math.round(100 * p[k])}">
+    <span>${name}</span><input type="range" min="0" max="100" step="1" aria-label="${name}" data-volume="${k}" style="--amount:${Math.round(100 * p[k])}%" value="${Math.round(100 * p[k])}">
     <output>${Math.round(100 * p[k])}</output></label>`;
   const on = (n: boolean) => (n ? 'On' : 'Off');
   return panel(

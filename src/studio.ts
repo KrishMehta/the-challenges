@@ -18,7 +18,7 @@ type Desk = Awaited<ReturnType<typeof import('./world/ledger').desk>>;
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
 export type Shot =
-  'home' | 'view' | 'walk' | 'list' | 'book' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
+  'home' | 'view' | 'walk' | 'list' | 'book' | 'demo' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
 export type Cast = { fighter: Fighter; extra?: boolean; invisible?: boolean };
 export type SceneFrame = {
   shot: Shot;
@@ -345,11 +345,17 @@ export class Studio {
     const aim = mix(dist, Math.max(still ? 2.063 : 1.731, 1.72 / camera.aspect), z) + gettingUp * 0.796;
     this.range = mix(this.range, aim, alpha(7.9));
     this.lens(this.yaw, this.focus, this.range, mix(1.404, still ? 2.57 : 2.206, z) + this.elevated, fov);
-    const required = clearance(camera, d);
+    const preview = state.shot === 'demo';
+    const tall = camera.aspect <= 1;
+    const required = clearance(camera, d, preview && !tall ? 0.478 : 1, preview && tall ? 0.415 : 1);
     // A boot may enter the frame very quickly. Return more slowly to
     // the usual distance to avoid pumping with each step.
     this.room = this.cut ? required : Math.max(required, mix(this.room, required, alpha(3.1)));
     camera.translateZ(this.room);
+    if (preview) {
+      if (tall) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.277, innerWidth, innerHeight);
+      else camera.setViewOffset(innerWidth, innerHeight, -0.233 * innerWidth, 0, innerWidth, innerHeight);
+    }
     if (this.shake > 0 && !still) camera.position.x += Math.sin(state.time * 157) * this.shake;
     this.shake = Math.max(0, this.shake - dt * 0.27);
   }
@@ -435,6 +441,10 @@ export class Studio {
       case 'list':
         this.lens(0, v(0, 0.147, clamp(f.pos.z - 1.74, -3.06, 0.53)), 4.675, 5.89, 47.5);
         break;
+      case 'demo':
+        this.cut ||= state.progress === 0;
+        this.fighting(state, dt);
+        break;
       case 'watch':
       case 'duel':
         this.fighting(state, dt);
@@ -449,6 +459,8 @@ export class Studio {
     if (!this.loaded || state.cast.length !== this.active.length) return;
     if (state.shot !== 'book' && !document.hidden && this.detail.observe(dt)) this.resize();
     this.motionTime += dt;
+    this.renderer.toneMappingExposure =
+      state.shot === 'demo' ? 0.03 + 0.97 * ease(0, 0.088, Math.min(state.progress, 1 - state.progress)) : 1;
     if (state.shot === 'book') {
       const desk = this.desk!;
       desk.read(this.camera, this.prefs.motion ? 0 : this.motionTime);
@@ -461,7 +473,16 @@ export class Studio {
       this.outdoors!.update(dt, this.motionTime, this.camera, state.progress, this.quality, this.prefs.motion);
     else {
       this.shoot(state, dt);
-      this.hall.update(dt, this.motionTime, this.camera, this.quality, state.mood, state.duel?.reaction ?? 0);
+      this.hall.update(
+        dt,
+        this.motionTime,
+        this.camera,
+        this.quality,
+        state.mood,
+        state.duel?.reaction ?? 0,
+        state.duel && !this.first ? this.focus.distanceTo(this.camera.position) : 0,
+        state.duel?.distance
+      );
       if (state.shot === 'list') {
         const watch = state.cast[1].fighter;
         this.desk!.patrolAt(state.time, watch.points.hands[1].fist, watch.yaw, this.prefs.motion);

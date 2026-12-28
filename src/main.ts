@@ -17,7 +17,8 @@ import { arrival, outside, scout, sneak } from './journey';
 import * as pages from './pages';
 import { Bout, type Card } from './mat';
 import { place } from './game/venue';
-import type { Device } from './input';
+import { focusItem, type Device } from './input';
+import { preview } from './training';
 import * as ui from './menus';
 import { lobby, problem, Stage, tableau } from './stage';
 
@@ -27,6 +28,10 @@ class Challenges extends Stage {
 
   constructor() {
     super();
+    document.getElementById('screen')!.addEventListener('preview', e => {
+      if (this.page === 'training' && this.mode() === 'menu')
+        this.demonstrate((e.target as HTMLElement).dataset.demo as ui.Drill);
+    });
     this.home();
   }
   private home(focus?: string) {
@@ -97,6 +102,7 @@ class Challenges extends Stage {
         return this.screen('home', ui.home(this.data, this.save.temporary), page);
       }
       if (page === 'picker') return this.home('free');
+      if (page === 'training') return this.home('training');
       return this.screen('home', ui.home(this.data, this.save.temporary), page);
     }
     if (key === 'home') {
@@ -155,6 +161,10 @@ class Challenges extends Stage {
       return this.screen('picker', ui.picker(this.data, this.seat, this.input.device), key);
     }
     if (key === 'spar') return this.fight({ mode: 'free' });
+    if (page === 'training' && key.startsWith('preview-')) {
+      focusItem(document.querySelector('[data-demo="' + key.slice(8) + '"]'), false);
+      return;
+    }
     if (key.startsWith('lesson-')) {
       const lesson = key.slice(7) as ui.Drill;
       return this.fight({ mode: 'training', lesson, opponent: ui.exercises[lesson].opponent });
@@ -188,9 +198,22 @@ class Challenges extends Stage {
     this.mount(this.bout.setting);
   }
   private training() {
-    const go = () => this.screen('training', ui.training(this.data));
-    if (this.state?.frame.shot === 'home') go();
-    else this.mount(lobby(), go);
+    this.screen('training', ui.training(this.data));
+  }
+  private demonstrate(lesson: ui.Drill) {
+    const note = document.getElementById('demo-tip')!;
+    if (note.dataset.lesson === lesson) return;
+    note.dataset.lesson = lesson;
+    const drill = ui.exercises[lesson];
+    note.textContent = drill.tip;
+    const name = document.getElementById('demo-name')!;
+    name.textContent = '';
+    name.dataset.status = 'loading';
+    void this.preview(preview(this.studio, lesson, this.prefs.motion), available => {
+      if (!available) delete note.dataset.lesson;
+      name.dataset.status = available ? 'ready' : 'failed';
+      name.textContent = available ? drill.title : 'Preview unavailable';
+    });
   }
   private go(c: Campaign, at: Checkpoint) {
     c.at = at;

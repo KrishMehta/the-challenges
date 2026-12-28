@@ -97,6 +97,7 @@ export abstract class Stage {
       if (!field) return;
       this.prefs[field] = Number(control.value) / 100;
       control.nextElementSibling!.textContent = control.value;
+      control.style.setProperty('--amount', control.value + '%');
       this.apply();
       this.save.write();
     });
@@ -156,6 +157,22 @@ export abstract class Stage {
     this.hud.show(run);
     this.hud.update(run.hud(this.input.device, this.prefs.hints));
     if (document.hidden) this.act('pause');
+  }
+
+  // A highlighted lesson can change while its partner is loading. Keep
+  // navigation active, and let a real bout supersede any pending preview.
+  protected async preview(state: Setting, ready: (available: boolean) => void) {
+    const ticket = ++this.loadId;
+    try {
+      if (!(await this.studio.use(state.frame)) || ticket !== this.loadId) return;
+      this.state = state;
+      this.audio.setScene(state.track);
+      this.clock = 0;
+    } catch {
+      if (ticket === this.loadId) ready(false);
+      return;
+    }
+    ready(true);
   }
 
   protected async mount(state: Setting, then: () => void = () => this.play()) {

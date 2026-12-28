@@ -126,6 +126,7 @@ export function focusItem(el?: HTMLElement | null, scroll = true) {
   if (old !== el) {
     old?.classList.remove('selected');
     el.classList.add('selected');
+    if (el.dataset.demo) el.dispatchEvent(new Event('preview', { bubbles: true }));
   }
   if (scroll) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
