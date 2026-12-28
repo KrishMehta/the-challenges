@@ -40,9 +40,25 @@ const pupilPass =
     return vec4(light,1.) * w;
   }
   void main(){
-    vec2 p = pixel * clamp(lens.w*.085,.55,1.5);
-    gl_FragColor = .25*(farSample(vUv+p) + farSample(vUv-p)
-                + farSample(vUv+vec2(-p.x,p.y)) + farSample(vUv+vec2(p.x,-p.y)));
+    float radius = spread(distanceAt(vUv));
+    if(radius <= .12) {
+      gl_FragColor = vec4(0.);
+      return;
+    }
+    vec2 p = pixel * clamp(radius*.215,1.,4.3);
+    vec2 x = vec2(p.x,0.);
+    vec2 y = vec2(0.,p.y);
+    // Merge neighbouring samples before the wide gather. A tiny hot edge
+    // on a candle should produce one pool of light in the next pass.
+    if (detail < 1.5) {
+      vec2 a = p*.54, b = vec2(-a.x,a.y);
+      gl_FragColor=.25*(farSample(vUv+a)+farSample(vUv-a)+farSample(vUv+b)+farSample(vUv-b));
+      return;
+    }
+    vec4 kernel = farSample(vUv)*4.;
+    kernel += 2.*(farSample(vUv+x)+farSample(vUv-x)+farSample(vUv+y)+farSample(vUv-y));
+    kernel += farSample(vUv+p)+farSample(vUv-p)+farSample(vUv+x-y)+farSample(vUv-x+y);
+    gl_FragColor = kernel/16.;
   }
 `;
 
@@ -69,11 +85,12 @@ const focusPass =
       // Keep the near silhouette out of a distant blur. Rotate the samples
       // over a disc instead of tracing a square kernel across the armour.
       const mat2 angle = mat2(-.737368,.67549,-.67549,-.737368);
-      vec2 axis = vec2(1.,0.);
+      vec2 axis = vec2(.7071068,.7071068);
       vec4 disc = texture2D(farMap,vUv);
-      for(int i=0; i<16; i++) {
+      int count = detail > 1.5 ? 20 : 14;
+      for(int i=0; i<count; i++) {
         axis = angle * axis;
-        vec2 uv = vUv + pixel * axis * (radius * sqrt((float(i)+.65)/16.));
+        vec2 uv = vUv + pixel * axis * (radius * sqrt((float(i)+.56)/float(count)));
         disc += texture2D(farMap,uv);
       }
       light = (disc.rgb + light*.08) / (disc.a+.08);
