@@ -86,12 +86,15 @@ function watchLight() {
         float d=length(st);
         float a=abs(atan(st.x,st.y));
         if (d>limit.x || (a>limit.z && d>limit.y)) discard;
-        float sector=1.-smoothstep(limit.z*.79,limit.z,a);
+        float sector=1.-smoothstep(limit.z*.82,limit.z,a);
         float core=1.-smoothstep(.08,limit.y,d);
-        float end=1.-smoothstep(limit.x*.61,limit.x,d);
-        float penumbra=(1.-smoothstep(.0,limit.x,d))*.34+.082;
-        float glow=(.55*core + (d>limit.y||a<limit.z ? .26+.74*sector : .0)*penumbra)*(.4+.6*end);
-        gl_FragColor=vec4(1.41,.661,.178,glow);
+        float end=1.-smoothstep(limit.x*.65,limit.x,d);
+        // A faint scatter at the very edge makes the limit readable in
+        // a rider's shadow. The spotlight supplies the direct component.
+        float gap=min((limit.z-a)*d,limit.x-d);
+        float rim=1.-smoothstep(0.,.055,abs(max(gap,limit.y-d)));
+        float glow=.12*core+(.017+.036*sector)*(.98+.08*end)+.078*rim;
+        gl_FragColor=vec4(1.32,.65,.198,glow);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -104,7 +107,17 @@ function watchLight() {
   light.position.y = 0.012;
   const beam = new T.Group();
   beam.position.copy(patrol);
-  beam.add(light);
+  const sweep = new T.SpotLight(0xffb667, 30.6, sight.radius + 0.52, sight.angle, 0.19);
+  sweep.position.set(0, 0.81, 0);
+  sweep.target.position.set(0, 0.61, -2.93);
+  sweep.castShadow = true;
+  sweep.shadow.camera.near = 0.62;
+  sweep.shadow.mapSize.set(512, 512);
+  sweep.shadow.normalBias = 0.004;
+  sweep.shadow.bias = -0.00026;
+  sweep.shadow.radius = 2.8;
+  sweep.shadow.focus = 1.63;
+  beam.add(light, sweep, sweep.target);
   return beam;
 }
 

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { patrol, sight } from '../../game/venue';
 import { bay, endWall } from './masonry';
 import { air, type Air } from './air';
 
@@ -32,6 +33,23 @@ const sheen = /* glsl */ `
     vec3 reflection = mix(vec3(.65,.77,1.),vec3(.12,.24,.48),night);
     outgoingLight += reflection*sky*toward*(.03+.31*glancing)*(1.08-material.roughness);
   }
+`;
+
+// Only the patrol uses a spotlight on the hall floor. The watchman
+// tests a horizontal sector. Project it onto the actual leather so the
+// studs, raised seams, moving shadow and scuffed finish stay visible.
+const watch = /* glsl */ `
+  vec2 towardLamp = vec2(${patrol.x},${patrol.z})-vHall.xz;
+  vec2 bearing = inverseTransformDirection(spotLight.direction,viewMatrix).xz;
+  float planar = max(.001,length(towardLamp));
+  float cosine = dot(towardLamp/planar,normalize(bearing));
+  float sector = smoothstep(${Math.cos(sight.angle)},${Math.cos(sight.angle * 0.84)},cosine) * step(planar,${sight.radius});
+  float close = 1. - smoothstep(.34,${sight.near},planar);
+  float beam = max(sector,close) * (1. - .84 * smoothstep(3.86,${sight.radius},planar));
+  float brass = exp2(-abs(cosine-.974)*222.) + .42*exp2(-abs(cosine-.942)*118.);
+  float ribs = 1. - .17*brass*smoothstep(.74,2.1,planar);
+  directLight.color = spotLight.color * (beam * ribs * 1.71 / (2.63 + .19*planar*planar));
+  directLight.visible = beam > 0.;
 `;
 
 // Stagger the ends of the planks. The small iron pins and the worn joints
@@ -83,13 +101,18 @@ function floorMaterial(map: T.Texture, atmosphere: Air, normal: T.Texture | null
       vHall = (modelMatrix * floorPosition).xyz;
     `
       );
-    const light = T.ShaderChunk.lights_fragment_begin.replace(
-      'getDirectionalLightInfo( directionalLight, directLight );',
-      `getDirectionalLightInfo( directionalLight, directLight );
+    const light = T.ShaderChunk.lights_fragment_begin
+      .replace(
+        'getSpotLightInfo( spotLight, geometryPosition, directLight );',
+        'getSpotLightInfo( spotLight, geometryPosition, directLight );\n' + watch
+      )
+      .replace(
+        'getDirectionalLightInfo( directionalLight, directLight );',
+        `getDirectionalLightInfo( directionalLight, directLight );
       #if UNROLLED_LOOP_INDEX == 0
         directLight.color *= mix(.094 + .906 * daylight(vHall), .52, night);
       #endif`
-    );
+      );
     shader.fragmentShader =
       'varying vec3 vHall;\n' +
       air +
@@ -114,6 +137,9 @@ function floorMaterial(map: T.Texture, atmosphere: Air, normal: T.Texture | null
         float rim = max(offset.x, offset.y);
         ${normal ? sheen : 'outgoingLight *= .42 + .58 * smoothstep(4.17,4.39,rim);'}
         float wall = max(abs(vHall.z) - 13.6, abs(vHall.x) - 31.);
+        #if NUM_SPOT_LIGHTS > 0
+          outgoingLight *= vec3(.67,.73,.81);
+        #endif
         outgoingLight *= (1. - .75 * smoothstep(.6,4.6,wall));
         outgoingLight = haze(outgoingLight,vHall);
         #include <opaque_fragment>
