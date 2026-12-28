@@ -3,20 +3,23 @@ import { ShaderChunk, type MeshStandardMaterial } from 'three';
 /** The grazing part of the diffuse lobe is broader on skin, especially
  * in the red wavelengths. Keep the specular lobe and visibility tests
  * from the original GGX material. Works in the sun and in the viewer. */
+function skinLighting(weight: string) {
+  return ShaderChunk.lights_physical_pars_fragment.replace(
+    'reflectedLight.directDiffuse += irradiance * diffuseBRDF',
+    `float incidence = dot(geometryNormal,directLight.direction);
+      vec3 spread = vec3(.29,.17,.11);
+      vec3 transmitted = max(vec3(0.),incidence+spread)/(1.+spread);
+      vec3 skinLight = mix(irradiance,transmitted*directLight.color,${weight});
+      reflectedLight.directDiffuse += skinLight * diffuseBRDF`
+  );
+}
+
 export function skin(material: MeshStandardMaterial) {
   material.roughness = 0.501;
   material.normalScale.setScalar(0.49);
   material.normalMap?.repeat.set(2.67, 2.24);
   material.customProgramCacheKey = () => 'rider-skin';
   material.onBeforeCompile = shader => {
-    const lights = ShaderChunk.lights_physical_pars_fragment.replace(
-      'reflectedLight.directDiffuse += irradiance * diffuseBRDF',
-      `float incidence = dot(geometryNormal,directLight.direction);
-      vec3 spread = vec3(.29,.17,.11);
-      vec3 transmitted = max(vec3(0.),incidence+spread)/(1.+spread);
-      vec3 skinLight = mix(irradiance,transmitted*directLight.color,.56);
-      reflectedLight.directDiffuse += skinLight * diffuseBRDF`
-    );
     // Use the overall outline of the head for transmission. A tiny
     // concavity at the lips or between the teeth is not a silhouette.
     shader.vertexShader =
@@ -34,7 +37,7 @@ export function skin(material: MeshStandardMaterial) {
     shader.fragmentShader =
       'varying vec3 cranium; varying float neckline; varying vec2 pores;\n' +
       shader.fragmentShader
-        .replace('#include <lights_physical_pars_fragment>', lights)
+        .replace('#include <lights_physical_pars_fragment>', skinLighting('.56'))
         .replace(
           '#include <roughnessmap_fragment>',
           `
@@ -130,37 +133,111 @@ export function skin(material: MeshStandardMaterial) {
   };
 }
 
+// A reflection of the high windows and the warmer bounce from the floor.
+// Blur the vertical mullions with the material's roughness. The outdoor
+// environment map supplies its own image-based lighting.
+export const hallReflection = /* glsl */ `
+  vec3 hallLight(vec3 N, vec3 V, float roughness) {
+    #ifdef USE_ENVMAP
+      return vec3(0.);
+    #else
+      vec3 ray = inverseTransformDirection(reflect(-V,N),viewMatrix);
+      float front = smoothstep(.04,.66,-ray.z);
+      vec2 wall = ray.xy/max(.31,-ray.z);
+      float blur = .024 + roughness*roughness;
+      float floorGlow = 1.-smoothstep(-.47,.09,ray.y);
+      float doors = smoothstep(-.05-blur,.01+blur,wall.y)*(1.-smoothstep(.36-blur,.57+blur,wall.y));
+      float panels = 1.-smoothstep(.36-blur*.4,.49+blur*.4,abs(fract(wall.x*3.07+.5)-.5));
+      float arch = mix(panels,.76,smoothstep(.18,.66,roughness));
+      vec3 daylight = vec3(.57,.734,.93);
+      #if NUM_DIR_LIGHTS > 0
+        daylight *= .32+.68*smoothstep(.56,5.47,directionalLights[0].color.r);
+      #endif
+      vec3 room = mix(vec3(.071,.079,.094),vec3(.128,.078,.043),floorGlow);
+      room += daylight*front*doors*(.13+.87*arch);
+      return room*(1.-.82*roughness);
+    #endif
+  }
+`;
+
 /** Clothes, hands and forearms use one atlas and one draw per garment.
  * Separate their response to the environment in the same material. */
 export function trainingKit(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'rider-kit';
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
+    shader.vertexShader =
+      'varying float kitHeight;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nkitHeight=position.y;');
+    const lights = 'varying float kitHeight; float uncovered;\n' + skinLighting('.56*uncovered') + hallReflection;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', lights)
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        #include <roughnessmap_fragment>
         vec2 st = vMapUv;
         float matte = step(.5,st.x)*step(st.x,.75)*step(.25,st.y)*step(st.y,.5);
-        float uncovered = matte*smoothstep(.065,.16,vColor.r);
+        uncovered = matte*smoothstep(.065,.16,vColor.r);
         float leather = step(st.x,.5)*step(st.y,.5)
                       + step(.75,st.x)*step(.25,st.y)*step(st.y,.5);
         float wool = step(.5,st.x)*step(st.x,.75)*step(st.y,.25);
-        // Soft skylight through the outer layers of exposed skin.
-        // Ink sits below that surface, so the sheen crosses it intact.
-        float elevation = inverseTransformDirection(normal,viewMatrix).y;
-        vec3 wrap = vec3(.224,.207,.184)*diffuseColor.rgb*(.88+.49*elevation);
-        vec3 flesh = 1.13*totalDiffuse + .53*totalSpecular + wrap;
-        // The oiled grain and knit pick up the cool overcast sky. The
-        // grain is stronger on high, wet points of the shoulder panels.
-        float grazing = pow(1.-abs(clamp(dot(normal,geometryViewDir),-1.,1.)),2.);
-        float wet = 1.-smoothstep(.21,.63,roughnessFactor);
-        vec3 overcast = vec3(.9,.95,1.)*(.002+.009*grazing);
-        vec3 cloth = totalDiffuse*(1.+.24*leather+.21*wool)
-                     + totalSpecular*(1.+.91*leather*(.4+wet))
-                     + overcast*(.46*wool+leather*(.61+wet));
+        float embroidery = step(.5,st.x)*step(.5,st.y)*step(st.y,.875)*smoothstep(.049,.5,sampledDiffuseColor.r);
+        float scales = step(.5,st.x)*step(.875,st.y);
+        float iron = step(.25,st.x)*step(st.x,.5)*step(.758,st.y);
+        float guard = iron*step(.416,kitHeight)*step(kitHeight,.624);
+        float dust = (1.-smoothstep(.027,.184,kitHeight))*smoothstep(.21,.71,sampledDiffuseColor.r);
+        // Rolled edge, raised centre and paired grooves on each knee plate.
+        vec2 plate = (st - vec2(.375,.878906))*vec2(8.,8.258);
+        float chevron = plate.y - abs(plate.x)*.469;
+        float groove = min(abs(chevron-.094),abs(chevron-.296));
+        float pitch = clamp(fwidth(chevron),.006,.256);
+        float taper = 1.-smoothstep(.673,.91,abs(plate.x));
+        float cut = guard*taper*(1.-smoothstep(.008,.021+pitch,groove))*.043/(.043+pitch);
+        float edge = abs(max(abs(plate.x),abs(plate.y))-.907);
+        float rim = guard*(1.-smoothstep(.004,.017+pitch,edge))*.053/(.053+pitch);
+        // The same pigment response and diffuse wrap as the head. The ink
+        // lies below the surface, so the sheen passes over it unchanged.
+        vec3 pigment = diffuseColor.rgb;
+        float warmth = 1.-smoothstep(.29,.66,pigment.g/max(.01,pigment.r));
+        float blush = dot(pigment,vec3(.24,.65,.11));
+        vec3 tone = mix(pigment,vec3(blush),.078+.147*warmth)*vec3(.828,.981,1.064);
+        diffuseColor.rgb = mix(pigment,tone,uncovered);
+        roughnessFactor = mix(roughnessFactor,.518+.33*(roughnessFactor-.68),uncovered);
+        diffuseColor.rgb *= 1.+1.48*embroidery+.42*scales-.43*cut;
+        diffuseColor.rgb += vec3(.145,.087,.042)*rim + vec3(.018,.012,.009)*dust;
+        roughnessFactor += .059*leather*smoothstep(.27,.41,roughnessFactor) + .088*guard + .122*dust;
+      `
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        #include <normal_fragment_maps>
+        float ridge = taper * smoothstep(.0,.067,abs(plate.x)) * (1.-smoothstep(.14,.39,abs(plate.x)));
+        float crown = .15*guard*ridge*sign(plate.x);
+        if(guard > .5) normal = normalize(normal + crown*tbn[0] - .164*cut*tbn[1]);
+      `
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        /* glsl */ `
+        float grazing = pow(1.-saturate(dot(normal,geometryViewDir)),2.);
+        float wet = 1.-smoothstep(.21,.61,roughnessFactor);
+        vec3 reflected = hallLight(normal,geometryViewDir,roughnessFactor);
+        vec3 fuzz = sqrt(max(vec3(0.),totalDiffuse))*vec3(.154,.132,.113)*grazing;
+        vec3 flesh = totalDiffuse + .655*totalSpecular + fuzz + reflected*.021;
+        // Tight highlights roll over the burnished panels, softer ones
+        // over the leather gloves. The weave has a wide grazing sheen.
+        vec3 glint = mix(vec3(.032+.145*grazing),diffuseColor.rgb,metalnessFactor);
+        float finish = .21 + leather*(.55+.48*wet) + .27*matte + .89*metalnessFactor;
+        vec3 lift = diffuseColor.rgb*(.124*leather+.084*wool+.148*embroidery+.072*matte+.147*scales);
+        vec3 cloth = lift + totalDiffuse*(1.+.21*leather+.24*wool)
+                     + totalSpecular*(.82+.24*leather+.34*wet-.26*guard)
+                     + reflected*glint*finish
+                     + vec3(.012,.013,.015)*wool*(.06+grazing);
         outgoingLight = mix(cloth,flesh,uncovered)+totalEmissiveRadiance;
         #include <opaque_fragment>
       `
-    );
+      );
   };
 }
 

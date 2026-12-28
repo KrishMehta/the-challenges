@@ -118,7 +118,7 @@ export function dressHair(material: MeshStandardMaterial) {
           float toward = smoothstep(.08,.91,side);
           float behind = smoothstep(.20,.87,-dot(key,geometryViewDir));
           float luma = clamp(.29 + 1.98*fibreVariation + 2.13*freeEnds, .06, 1.);
-          vec3 red = directionalLights[0].color * vec3(1.,.665,.407);
+          vec3 transmitted = directionalLights[0].color * vec3(.71,.691,.648);
           float glow = behind * toward * rim * luma * luma;
           // Dark clumps absorb much more light than isolated fibres.
           float pigment = smoothstep(.002, .092, diffuseColor.r);
@@ -126,7 +126,7 @@ export function dressHair(material: MeshStandardMaterial) {
           // one pixel. Soften isolated specular peaks as fibres merge.
           float scatter = (.021 + .74*freeEnds) * (.42 + .85*pigment);
           scatter += (.017*wisp + .042*veil) * strand;
-          outgoingLight += red * glow * scatter * (.55+.74*strand) * (.48+.52*closeUp);
+          outgoingLight += transmitted * glow * scatter * (.55+.74*strand) * (.48+.52*closeUp);
           // Overcast daylight on the raised, reflective surfaces of each
           // lock. A stray that rises above the crown catches the low sun.
           float ridge = smoothstep(.54,.97,dot(normal,normalize(vec3(-.35,.38,1.))));
@@ -136,7 +136,7 @@ export function dressHair(material: MeshStandardMaterial) {
           float lifted = smoothstep(.44,.89,crown.y);
           float mantle = (.18 + .43*strand) * rim * (.41+.59*lifted);
           outgoingLight += vec3(.022,.021,.022) * mantle * closeUp;
-          outgoingLight += red * behind * lifted * toward * (.38+freeEnds) *
+          outgoingLight += transmitted * behind * lifted * toward * (.38+freeEnds) *
             (.009 + .024*pigment) * strand*strand * (.34+gloss);
           outgoingLight += vec3(.02,.019,.018) * wisp * (rim + .17*sky) * strand * closeUp;
         #endif
