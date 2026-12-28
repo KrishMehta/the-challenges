@@ -30,7 +30,7 @@ export function target(d: Duel, subject: Subject) {
 }
 
 const subjects = (['you', 'rival'] as const).flatMap(rider => features.map(part => ({ rider, part })));
-export function nextSubject(previous?: Subject) {
+export function nextSubject(previous?: Subject): Subject | undefined {
   return subjects[1 + subjects.findIndex(s => s.rider === previous?.rider && s.part === previous?.part)];
 }
 
