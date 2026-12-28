@@ -1,15 +1,10 @@
 # Deployment and Rollback
 
-[The Challenges](https://krishvmehta.com/the-challenges) runs in its own Vercel project. The domain project forwards the game and its asset directory. Both repositories use `main`. The public page requires no account. The GitHub game repository is private.
-
-| Owner | Repository | Vercel project |
-| --- | --- | --- |
-| Game | [KrishMehta/the-challenges](https://github.com/KrishMehta/the-challenges) | [krishvmehta-the-challenges](https://vercel.com/krishs-projects-cacf4ecf/krishvmehta-the-challenges/deployments) |
-| Domain | [KrishMehta/krishvmehta.com](https://github.com/KrishMehta/krishvmehta.com) | [krishvmehta-com](https://vercel.com/krishs-projects-cacf4ecf/krishvmehta-com/deployments) |
+Push to `main` in [the-challenges](https://github.com/KrishMehta/the-challenges) to publish [The Challenges](https://krishvmehta.com/the-challenges). The game has its own Vercel project. The domain forwards the game and its assets to this project. Players can open the game from [Fourth Wing Games](https://krishvmehta.com/#games) without signing in.
 
 ## Game Release
 
-Check the Git remote, branch and Vercel team `krishs-projects-cacf4ecf`. The game project ID is `prj_PJzeNc0Zc2VmDbl9t6nG8HHT9Ct5`. Keep the apex and `www` on the domain project.
+Check the Git remote, branch and linked Vercel project (`krishvmehta-the-challenges`). Keep the apex and `www` on the domain project.
 
 Use Node.js 24. Run the checks from the game directory. [vercel.json](../vercel.json) selects the `dist/` output.
 
@@ -24,7 +19,7 @@ node scripts/play-campaign.mjs --review
 node scripts/play-campaign.mjs --risk
 ```
 
-Commit the tested files and push to `origin main`. Check that the production deployment for that Git SHA reaches `READY` and owns the stable alias. For an initial deployment, select the verified private repository, `main` and the exact tested SHA as the production source.
+Commit the tested files and push to `origin main`. Check that the production deployment for that Git SHA reaches `READY` and owns the stable alias. For an initial deployment, select the public game repository and confirm that the deployment uses the tested commit on `main`.
 
 Test the stable alias before adding any routing. The release check compares actual response bodies against the local production build.
 
@@ -43,7 +38,7 @@ node scripts/play-inputs.mjs https://krishvmehta.com/the-challenges
 
 ## Routing Changes
 
-Keep the game unlisted. These internal rewrites precede the portfolio fallback in the domain repository.
+These internal rewrites precede the portfolio fallback in the domain repository.
 
 | Request | Destination on `https://krishvmehta-the-challenges.vercel.app` |
 | --- | --- |
@@ -51,7 +46,7 @@ Keep the game unlisted. These internal rewrites precede the portfolio fallback i
 | `/the-challenges/` | `/the-challenges` |
 | `/assets/the-challenges/:path*` | `/assets/the-challenges/:path*` |
 
-Apply `X-Robots-Tag: noindex, nofollow, noarchive` to both paths and all game files. Keep the matching `robots` and `googlebot` meta tags in the page. Only fingerprinted files under `build/` receive the one-year immutable cache policy. Leave the homepage, navigation, sitemap and public listings unchanged.
+Apply `X-Robots-Tag: noindex, nofollow, noarchive` to both paths and all game files. Keep the matching `robots` and `googlebot` meta tags in the page. Only fingerprinted files under `build/` receive the one-year immutable cache policy. The portfolio links to the game separately. Routing changes do not require a sitemap entry.
 
 Capture a baseline in the domain checkout before changing routing. Its local integration build uses the current `personal-portfolio/dist` and `the-gauntlet/dist` in sibling directories. Use a separate working copy if a release is in progress.
 
@@ -77,7 +72,7 @@ Repeat the game release check for the public URL. Confirm the homepage link set.
 
 ## Rollback
 
-For a game regression, restore the last verified production deployment in the game project or redeploy its Git SHA. The last verified version before the graphics update was `c148186` (deployment `dpl_BM2XY5sB9vttykwS9QDff15YNHZ4`). The first verified release was `432b0d2` (deployment `dpl_GaGprjcwYxRe63GmVY8i29Jqu7Wb`). Follow with a focused revert or fix on `main`. Rebuild the restored version locally and compare the stable alias and public URL with it.
+For a game regression, restore the last verified production deployment in the game project or redeploy its Git SHA. The last verified version before the graphics update was `c148186`. The first verified release was `432b0d2`. Follow with a focused revert or fix on `main`. Rebuild the restored version locally and compare the stable alias and public URL with it.
 
 To remove the public route, revert the routing commit in the domain repository. Review any conflicts against newer changes. Preserve the other games, headers and portfolio fallback.
 

@@ -1,5 +1,7 @@
 # Progress
 
+This log records development and release checks in chronological order. The [public repository](https://github.com/KrishMehta/the-challenges) now deploys [The Challenges](https://krishvmehta.com/the-challenges) from `main`. See [Deployment and Rollback](deploy/README.md) for current instructions.
+
 - Started an independent project on `main`. The reference checkout stays read-only at `56a6a2d`.
 - Played the live Gauntlet through the first checkpoint and saved its menu and starting view for composition. Inspected the shared skeleton, material shaders, menu, portraits and release process.
 - Baseline for the routing project at `66b0c7b` passed 13 tests and 48 live routes. Both desktop and phone captures contain 42 links. Prior check artifacts are backed up under `.work/before-the-challenges/` in the routing repository.
@@ -14,7 +16,7 @@
 - Campaign scenes and final verification are still in progress. No production release yet.
 - Completed both five-bout routes from an empty browser profile using keyboard and mouse. The clean run included an early tap, the two friends’ drills, a missed list, two submissions and a hold escape. The risk run recorded a tired opponent and two unaffected opponents. Reload retained each first night’s two choices. Both runs reached results and stayed in the game.
 - Corrected backwards walking, the sightline on the opening spar, cramped guard-drill spacing, the belt draw, menu focus and a discontinuity at pin entry. Made the forefoot plant visible and audible more than 400 ms before the last clean sidestep. Removed automatic re-gripping and automatic escapes from a held strafe. Kept deliberate input for a cut, throw, counter and turn.
-- Remaining checks include cross-browser and touch retests, final fight footage, clean install, release verification, performance and routing. The standalone project is private on GitHub. The shared domain remains unchanged by this project.
+- Remaining checks include cross-browser and touch retests, final fight footage, clean install, release verification, performance and routing. At this stage the standalone project was private on GitHub and the shared domain was unchanged.
 - A second combat pass exposed a head collision on simultaneous hooks, a free walking grip and a string of cuts that could beat the next defensive response. Added tests and retested the entire roster. Each of the 242 armed and bare matchups produced a loss at idle and a submission using delayed guards, turns and counters.
 - Revised field notes to follow actual movement. The opponent has to dip, plant, draw back a blade or reach before the corresponding reminder appears. The verdict credits the actual counter. Imogen and Violet respond during the opening exchange, even for players who approach immediately.
 - Initial measurements on the Mac showed 59.4 fps during desktop sparring. A lightweight opening pair can now enter the gym while the close-up rigs load in the background. Recheck startup and frame timing on the final build.
