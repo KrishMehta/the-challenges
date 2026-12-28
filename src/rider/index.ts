@@ -13,6 +13,7 @@ import { cadets, type Fighter } from '../game/fighters';
 import { v } from '../game/frame';
 import { beltHilt, heldBlade, sockets } from '../game/weapons';
 import { dagger, sheath } from './steel';
+import { shadowOnly } from '../world/contact';
 
 const library = new Map<string, Promise<THREE.Group>>();
 const textures = new Map<string, THREE.Texture>();
@@ -154,7 +155,7 @@ export async function loadFighter(id: number, background = false, light = false)
     background,
     light,
     showHead(on: boolean) {
-      for (const node of hide) node.visible = on;
+      for (const node of hide) node.layers.set(on ? 0 : shadowOnly);
     },
     update(f: Fighter) {
       group.position.copy(f.pos);

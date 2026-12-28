@@ -6,6 +6,9 @@ import { clamp, ground, v } from '../game/frame';
 import { bladeLength } from '../game/weapons';
 import type { Model } from '../rider';
 
+// The first-person camera is inside the head. The sun still sees it.
+export const shadowOnly = 1;
+
 // The sun casts a long shadow. These much shorter shadows represent skylight
 // blocked by the actual posed limbs, even when the fighter is out of the sun.
 // Each segment projects one soft capsule. Gather the whole mat into one draw.

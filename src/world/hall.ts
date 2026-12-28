@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { shadowOnly } from './contact';
 import { crowd } from './hall/cadets';
 import { illuminate, sunlight } from './hall/air';
 import { architecture } from './hall/architecture';
@@ -14,6 +15,7 @@ function daylight(scene: T.Scene) {
   sun.position.set(0.565, 0.395, -1).multiplyScalar(17.9);
   sun.castShadow = true;
   const shadow = sun.shadow;
+  shadow.camera.layers.enable(shadowOnly);
   Object.assign(shadow.camera, { left: -6.3, right: 6.3, bottom: -5.8, top: 5.8, near: 12, far: 32 });
   shadow.camera.updateProjectionMatrix();
   shadow.bias = -0.000095;
