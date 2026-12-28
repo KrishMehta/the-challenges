@@ -4,13 +4,15 @@ import test from 'node:test';
 import { Bone, Quaternion, Skeleton, type Vector3 } from 'three';
 
 import { Duel } from '../src/game/duel';
-import { imogen, neutral, xaden } from '../src/game/fighters';
+import { absent, imogen, neutral, xaden } from '../src/game/fighters';
 import { q, step, v } from '../src/game/frame';
 import { lock, onMat, phase } from '../src/game/grapple';
 import { Opponent, pinSide } from '../src/game/opponent';
+import { place, walkOn } from '../src/game/venue';
 import { beltHilt, bladeLength, heldBlade, sockets } from '../src/game/weapons';
 import { Rig } from '../src/rider/rig';
 import { dagger, seatSheath, sheath, turnBlade } from '../src/rider/steel';
+import { substitution } from '../src/world/call';
 
 function uniform(broad: boolean) {
   const glb = readFileSync('public/rider/uniform-' + (broad ? 'm' : 'f') + '.glb');
@@ -28,6 +30,61 @@ function uniform(broad: boolean) {
   }
   return new Skeleton(bones);
 }
+
+test('Hold the line on both boots and move as soon as the mat opens', () => {
+  const f = place(0, -0.34, 4.76, 0, 'walk');
+  for (let i = 0; i < 385; i++) walkOn(f, 0, -2.04, 0, 2.76);
+  assert.ok(Math.abs(f.pos.z - 2.76) < 0.001);
+  assert.ok(f.vel.length() < 0.001);
+  for (const foot of f.gait) assert.equal(foot.progress, 1);
+  walkOn(f, 0, -2.04, 0, 1.124);
+  assert.ok(f.pos.z < 2.76);
+  for (let i = 0; i < 195; i++) walkOn(f, 0, -2.04, 0, 1.124);
+  assert.ok(Math.abs(f.pos.z - 1.124) < 0.001);
+});
+
+test('Carry the substitution through both departures with continuous hands and one volunteer', () => {
+  for (const sick of [false, true]) {
+    const violet = place(0, -0.34, 4.76, 0, 'walk', 3);
+    const cadet = place(absent, 0.75, -1.37, 2.31, 'rest', 2);
+    const rival = place(xaden, -2.38, -2.56, -2.77);
+    const dain = place(5, 1.26, 2.221, 1.84);
+    const actors = [rival, cadet, dain].map(f => {
+      const bones = uniform(f.broad),
+        rig = new Rig(bones, []);
+      const watched = ['ForeL', 'ForeR', 'PalmL', 'PalmR'].map(name => bones.getBoneByName(name)!);
+      const prev: Quaternion[] = [];
+      return () => {
+        rig.update(f);
+        for (const [i, bone] of watched.entries()) {
+          const rotation = bone.getWorldQuaternion(new Quaternion());
+          if (prev[i]) assert.ok(prev[i].angleTo(rotation) < 0.42, f.id + ' ' + bone.name + ' snapped');
+          prev[i] = rotation;
+        }
+      };
+    });
+    let calls = 0,
+      open = false;
+    for (let i = 0; i < 848; i++) {
+      const t = i * step - 3.72;
+      walkOn(violet, 0, -2.04, 0, t < 0 ? 2.76 : 1.124);
+      substitution(violet, rival, dain, cadet, sick, t);
+      if (i === 96) {
+        assert.equal(cadet.form.feet[0].point.y > cadet.form.feet[1].point.y + 0.068, !sick);
+        assert.equal(cadet.form.breath > 0.43, sick);
+      }
+      const mouth = (rival.form.speech ?? 0) > 0.56;
+      if (mouth && !open) calls++;
+      open = mouth;
+      for (const update of actors) update();
+    }
+    assert.equal(calls, 4);
+    assert.ok(cadet.pos.x > 3.82);
+    assert.ok(rival.pos.distanceTo(v(0, 0, -1.124)) < 0.01);
+    assert.equal(rival.blades.length, 0);
+    assert.equal(violet.blades.length, 3);
+  }
+});
 
 test('Keep the skinned hand on each hilt through the draw, thrust and release', () => {
   const blade = dagger();

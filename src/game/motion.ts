@@ -99,7 +99,7 @@ export function standing(f: Fighter): Form {
   const portrait = f.mode === 'view' ? postures[cadets[f.id].base] : null;
   const calm = f.mode !== 'spar';
   const stride = clamp(f.vel.length() / 1.52);
-  const footfall = sin(f.cycle);
+  const footfall = calm ? f.stride : sin(f.cycle);
   const inh = sin(time * (2.66 + 1.23 * f.fatigue) + f.id * 1.23);
   const breathe = inh * (0.005 + 0.008 * f.fatigue);
   const impact = f.hitTime > 0 && f.hit;
@@ -129,7 +129,12 @@ export function standing(f: Fighter): Form {
     : -0.31 * (1 - g * 0.64) - s * 0.29 * pull + s * (hook ? 0.98 : 0.58) * strike + recoil * f.staggerSide * 0.36;
   const lean = -0.2 * weight - 0.145 * pull * s - 0.17 * recoil * f.staggerSide - 0.047 * footfall * stride;
   const base =
-    (calm ? 0.928 : 0.854) + breathe - low - 0.038 * recoil - 0.036 * stride - 0.025 * stride * cos(f.cycle * 2);
+    (calm ? 0.928 : 0.854) +
+    breathe -
+    low -
+    0.038 * recoil -
+    0.036 * stride -
+    (calm ? 0.016 : 0.025) * stride * cos(f.cycle * 2);
   const hip = pt(0.034 * footfall * stride + 0.041 * weight, base, 0.023 + 0.03 * pull - lunge + 0.044 * recoil);
   hip.y += ground(f.pos);
   const pelvis = rot(-torso * 0.35, twist * 0.52, lean * 0.4);
@@ -162,8 +167,8 @@ export function standing(f: Fighter): Form {
     let curl = armed ? 0.986 : 1.21;
     if (calm) {
       x = side * (f.broad ? 0.287 : 0.266);
-      y = 0.796 + 0.043 * stride;
-      z = -0.061 + side * stride * footfall * 0.294 + 0.022 * cos(time + side);
+      y = 0.796 + (0.041 + 0.089 * max(0, -side * footfall)) * stride;
+      z = -0.061 + side * stride * footfall * 0.24 + 0.022 * cos(time + side);
       fingers = dir(-side * 0.1, -1, -0.075);
       palm = dir(-side, 0.12, 0.17);
       pole = dir(side * 0.37, -0.2, 1);

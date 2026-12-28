@@ -10,7 +10,7 @@ import type { Preferences } from './save';
 import { createHall, type HallMood } from './world/hall';
 import { contactShadows } from './world/contact';
 import { Detail } from './world/detail';
-import { clearance, target, type Subject } from './world/framing';
+import { arrivalCamera, clearance, target, type Subject } from './world/framing';
 import { impacts } from './world/impact';
 import { createLens } from './world/lens';
 
@@ -334,11 +334,6 @@ export class Studio {
       still = this.prefs.motion;
     const alpha = (rate: number) => (this.cut ? 1 : damp(rate, dt));
     const targetAngle = h ? h.yaw + (h.top === me ? 0 : Math.PI) : heading(me.pos, other.pos);
-    this.manual = Math.max(0, this.manual - dt);
-    if (!this.manual) {
-      this.orbit *= Math.exp(-3.25 * dt);
-      this.elevated *= Math.exp(-3.25 * dt);
-    }
     const close = h
       ? h.phase === 'rise'
         ? h.fromFloor
@@ -435,6 +430,11 @@ export class Studio {
     this.cut ||= this.previous !== state.shot;
     this.previous = state.shot;
     this.first = this.first && state.shot === 'duel';
+    this.manual = Math.max(0, this.manual - dt);
+    if (!this.manual) {
+      this.orbit *= Math.exp(-3.25 * dt);
+      this.elevated *= Math.exp(-3.25 * dt);
+    }
     const f = state.cast[0].fighter;
     const sway = this.prefs.motion ? 0 : Math.sin(this.motionTime * 0.206);
     const spread = clamp(1.6 / c.aspect, 0.92, 1.6);
@@ -498,9 +498,8 @@ export class Studio {
       }
       case 'walk':
       case 'quiet': {
-        const y = f.pos.z;
-        const target = v(0.11, 0.985, Math.min(1.014, y - 1.32));
-        this.lens(0.084 + this.orbit * 0.4, target, y + 2.422 - target.z, 2.154 + Math.max(0, y - 2) * 0.214, 49);
+        const handoff = state.shot === 'quiet' ? (this.prefs.motion ? 0.53 : state.progress) : undefined;
+        arrivalCamera(c, f.pos, handoff, this.orbit, this.elevated);
         break;
       }
       case 'list':
@@ -577,7 +576,7 @@ export class Studio {
       if (!model.group.visible) continue;
       if (outside || !a.extra || !dt || this.keyFrame % (this.quality ? 2 : 4) === 0) {
         model.showHead(!(this.first && i === 0));
-        const paired = state.duel || state.shot === 'talk' || state.shot === 'home';
+        const paired = state.duel || state.shot === 'talk' || state.shot === 'home' || state.shot === 'quiet';
         model.update(f, paired && i < 2 ? state.cast[1 - i]?.fighter : undefined);
         model.group.position.z += lifted;
       }

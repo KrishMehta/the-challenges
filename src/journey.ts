@@ -2,21 +2,25 @@ import type { Campaign } from './game/campaign';
 import { scheduled } from './game/campaign';
 import { Duel } from './game/duel';
 import { absent, cadets, first, imogen, neutral, xaden, type Fighter, type Input } from './game/fighters';
-import { clamp, heading, step, v } from './game/frame';
+import { clamp, step, v } from './game/frame';
 import { fadeFrom } from './game/motion';
 import { Opponent } from './game/opponent';
-import { exposed, lectern, look, patrol, place, shift, sight, walk, walkTo, watchDuration } from './game/venue';
+import { exposed, lectern, look, patrol, place, shift, sight, walk, walkOn, walkTo, watchDuration } from './game/venue';
 import { labels, type Device } from './input';
 import { foley, keycap } from './mat';
 import type { Stage, Setting } from './stage';
 import { frame } from './studio';
+import { substitution } from './world/call';
 
-function legs(f: Fighter, p: Input, speed: number, stage: Stage) {
+function legs(f: Fighter, p: Input, speed: number, stage: Stage, line?: number) {
   const factor = speed / Math.max(1, Math.hypot(p.x, p.y));
   const forward = Math.atan2(-p.x, p.y);
   f.guard = clamp(f.guard + step * (p.guard ? 5.47 : -4.92));
   const moving = Math.abs(p.x) + Math.abs(p.y) > 0.12;
-  if (walk(f, p.x * factor, -p.y * factor, moving ? forward : 0)) {
+  const yaw = moving ? forward : 0;
+  const plant =
+    line === undefined ? walk(f, p.x * factor, -p.y * factor, yaw) : walkOn(f, p.x * factor, -p.y * factor, yaw, line);
+  if (plant) {
     stage.audio.play('step', clamp(f.pos.x * 0.15, -1, 1), speed * 0.29);
   }
 }
@@ -39,14 +43,14 @@ export const onDeck = [5, 1, 3] as const;
 export function arrival(stage: Stage, c: Campaign): Setting {
   const view = frame(),
     final = c.week === 4;
-  const me = place(0, -0.34, 4.76, 0, 'walk');
+  const me = place(0, -0.34, 4.76, 0, 'walk', final ? 3 : 0);
   const next = place(final ? xaden : imogen, -2.38, -2.56, -2.77);
   const [friend, player, opponent] = onDeck;
-  const dain = place(friend, 1.82, 3.23, 1.09);
+  const dain = final ? place(friend, 1.26, 2.221, 1.84) : place(friend, 1.82, 3.23, 1.09);
   const demo = new Duel({ player, opponent });
   Object.assign(demo.you, place(player, -1.081, 0.306, -1.295, 'spar'));
   Object.assign(demo.rival, place(opponent, 1.081, -0.306, Math.PI - 1.295, 'spar'));
-  const booked = place(absent, 0.75, -1.37, 2.42);
+  const booked = place(absent, 0.75, -1.37, 2.31, 'rest', 2);
   const pair = final ? [booked] : [demo.you, demo.rival];
   view.cast = [
     { fighter: me },
@@ -68,8 +72,8 @@ export function arrival(stage: Stage, c: Campaign): Setting {
       exited = true;
     }
     for (const [i, f] of pair.entries()) {
-      const s = final ? 1 : i ? 1 : -1;
-      walkTo(f, s * 3.95, i || final ? -1.948 : 1.796, final ? 1.34 : 2.24, s * 1.48);
+      const s = i ? 1 : -1;
+      walkTo(f, s * 3.95, i ? -1.948 : 1.796, 2.24, s * 1.48);
       separate(me, f);
     }
     walkTo(next, 0, -1.124, 1.52, Math.PI);
@@ -103,11 +107,10 @@ export function arrival(stage: Stage, c: Campaign): Setting {
     campaign: true,
     step(p) {
       const t = view.time;
-      legs(me, p, p.guard ? 1.16 : 2.04, stage);
-      me.pos.z = clamp(me.pos.z, t < callAt ? 2.76 : 1.124, 5.23);
-      me.pos.x = clamp(me.pos.x, -2.41, 2.41);
+      const line = t < callAt ? 2.76 : 1.124;
+      legs(me, p, p.guard ? 1.16 : 2.04, stage, line);
       separate(me, dain);
-      look(dain, me.pos, final && called ? 0.84 : 0, step);
+      if (!final) look(dain, me.pos, 0, step);
       if (t > callAt && !called) {
         called = true;
         stage.audio.play(final ? 'volunteer' : 'name', -0.34);
@@ -119,10 +122,7 @@ export function arrival(stage: Stage, c: Campaign): Setting {
           setting.track = 'quiet';
           stage.audio.setScene('quiet');
         }
-        if (!called) {
-          look(booked, next.pos, 0.31, step);
-          look(next, booked.pos, 0.04, step);
-        } else clear();
+        view.progress = substitution(me, next, dain, booked, sick, t - callAt);
       } else if (t < callAt - 0.23) practice();
       else clear();
       if (t >= clearAt && me.pos.z <= 1.789 && Math.abs(me.pos.x) < 1.08) return 'enter';

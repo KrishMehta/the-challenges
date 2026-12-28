@@ -1,8 +1,45 @@
 import { type PerspectiveCamera, Quaternion, type Vector3 } from 'three';
 
 import type { Duel } from '../game/duel';
-import { v } from '../game/frame';
+import { clamp, ease, front, mix, q, v } from '../game/frame';
 import { heldBlade } from '../game/weapons';
+
+// Pivot about the player. Turning about the distant centre of the mat
+// can move the nearer rider outside the frame during a sidestep.
+export function arrivalCamera(
+  camera: PerspectiveCamera,
+  player: Vector3,
+  volunteer: number | undefined,
+  orbit = 0,
+  lift = 0
+) {
+  const { x, z } = player;
+  let aim: Vector3, angle: number, distance: number, height: number;
+  const spread = clamp(1.6 / camera.aspect, 0.92, 1.6);
+  if (volunteer !== undefined) {
+    // Look over the other shoulder as the volunteer steps out.
+    aim = v(mix(-0.644, 0.29, volunteer) + x * 0.38, 1.112, -1.079);
+    const side = x - 0.837 + clamp(x, 0, 2.41) * 0.35 + 0.58 * ease(0.74, 2.41, x) * ease(2.76, 1.124, z);
+    distance = z + 2.33 - aim.z;
+    angle = Math.atan2(side - aim.x, distance);
+    height = 1.913 + 0.067 * Math.max(0, z - 2);
+    const margin = ease(0.69, 2.37, Math.abs(x));
+    camera.fov = clamp(34.38 * spread - 1.677 * volunteer + 4 * margin, 30, 67);
+  } else {
+    const stepAcross = x + 0.34;
+    aim = v(0.11 + 0.5 * stepAcross, 0.985, Math.min(1.014, z - 1.32));
+    distance = z + 2.422 - aim.z;
+    angle = 0.084 + Math.atan2(stepAcross * 0.81, distance);
+    height = 2.154 + Math.max(0, z - 2) * 0.214;
+    camera.fov = 49 + 9 * ease(1.45, 1, camera.aspect);
+  }
+  const turn = orbit * 0.31;
+  aim.sub(player).applyQuaternion(q(0, turn)).add(player);
+  camera.position.copy(aim).addScaledVector(front(angle + turn), -distance);
+  camera.position.y = height + lift * 0.41;
+  aim.y -= distance * lift * (volunteer === undefined ? 0.052 : 0.122);
+  camera.lookAt(aim);
+}
 
 // Keep an anatomical address across frames. Each solve replaces the actual
 // vectors, including when seeking backwards across a grip or a weapon loss.

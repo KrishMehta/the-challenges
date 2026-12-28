@@ -20,7 +20,25 @@ export function walk(f: Fighter, x: number, z: number, target?: number, dt = ste
   f.pos.addScaledVector(f.vel, dt);
   f.blendTime = Math.max(0, f.blendTime - dt);
   const landed = stepFeet(f, dt);
+  if (f.mode !== 'spar') {
+    // A pivot can need two short steps with the same boot. Lead with the
+    // arm opposite the forward boot and let it settle across the plant.
+    const span = f.gait[0].foot.clone().sub(f.gait[1].foot).dot(front(f.yaw)) / f.scale;
+    const swing = clamp((0.094 - span) / 0.37, -1, 1);
+    f.stride += (swing - f.stride) * (1 - Math.exp(-dt * 24));
+  }
   pose(f, standing(f));
+  return landed;
+}
+
+// Shorten the last step before the call. Holding forward at the edge
+// of the demonstration should keep both boots on the floor.
+export function walkOn(f: Fighter, dx: number, dz: number, yaw: number, line: number) {
+  const x = clamp(dx, (-2.41 - f.pos.x) * 9, (2.41 - f.pos.x) * 9);
+  const z = clamp(dz, (line - f.pos.z) * 9, (5.23 - f.pos.z) * 9);
+  const landed = walk(f, x, z, yaw);
+  f.pos.z = clamp(f.pos.z, line, 5.23);
+  f.pos.x = clamp(f.pos.x, -2.41, 2.41);
   return landed;
 }
 
@@ -34,6 +52,7 @@ export function walkTo(f: Fighter, x: number, z: number, speed = 1.72, face?: nu
 export function look(f: Fighter, point: ReturnType<typeof v>, react: number, dt: number) {
   f.time += dt;
   f.yaw += clamp(delta(heading(f.pos, point) - f.yaw), -0.63 * dt, 0.63 * dt);
+  stepFeet(f, dt);
   const form = standing(f);
   form.chest.multiply(q(-0.167 * react));
   for (const [i, hand] of form.hands.entries()) {

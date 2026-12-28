@@ -6,8 +6,34 @@ import { Duel } from '../src/game/duel';
 import { neutral } from '../src/game/fighters';
 import { v } from '../src/game/frame';
 import { heldBlade } from '../src/game/weapons';
-import { clearance, nextSubject, pickSubject, target } from '../src/world/framing';
+import { arrivalCamera, clearance, nextSubject, pickSubject, target } from '../src/world/framing';
 import { impacts } from '../src/world/impact';
+
+test('walking out to either edge and orbiting keeps the rider in frame before both calls', () => {
+  for (const aspect of [1.19, 1.6, 844 / 390]) {
+    const camera = new PerspectiveCamera(49, aspect, 0.054, 148);
+    for (const x of [-2.41, -1.3, -0.34, 0.53, 1.64, 2.41])
+      for (const z of [1.124, 2.76, 3.59, 4.76, 5.23]) {
+        const player = v(x, 0, z);
+        for (const handoff of [undefined, 0, 0.53, 1]) {
+          for (const turn of [-2.15, 0, 2.15])
+            for (const lift of [-0.45, 0, 1.02]) {
+              arrivalCamera(camera, player, handoff, turn, lift);
+              camera.updateProjectionMatrix();
+              camera.updateMatrixWorld();
+              const head = player
+                .clone()
+                .add(v(0, 1.4, 0))
+                .project(camera);
+              assert.ok(
+                Math.abs(head.x) < 0.91 && Math.abs(head.y) < 0.91 && head.z < 1,
+                JSON.stringify({ aspect, x, z, handoff, turn, lift, head })
+              );
+            }
+        }
+      }
+  }
+});
 
 test('picking the moving hand uses the projected pose and rotates through both riders', () => {
   const d = new Duel({ armed: true });

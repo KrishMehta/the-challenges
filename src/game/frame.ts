@@ -36,6 +36,7 @@ export interface Form {
   feet: Limb[];
   hands: Limb[];
   breath: number;
+  speech?: number;
   strain: number;
 }
 

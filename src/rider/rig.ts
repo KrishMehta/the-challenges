@@ -271,7 +271,8 @@ export class Rig {
       morph('Portrait', portrait ? 1 : 0);
       morph('Glance', aim.glance);
       morph('Look', aim.look);
-      morph('Breathe', (0.14 + p.breath * 0.8) * (0.68 + 0.32 * cos(t * (2.86 + 1.33 * p.breath))));
+      const breathing = (0.14 + p.breath * 0.8) * (0.68 + 0.32 * cos(t * (2.86 + 1.33 * p.breath)));
+      morph('Breathe', max(breathing, p.speech ?? 0));
       morph('Smile', f.id > 10 ? 0 : portrait?.smile ?? 0);
     }
   }
