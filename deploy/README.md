@@ -17,7 +17,10 @@ Use Node.js 24. Run the checks from the game directory. [vercel.json](../vercel.
 npm ci --no-fund --no-audit
 npm run build:production
 node scripts/release-check.mjs
-node scripts/play-campaign.mjs
+node scripts/check-startup.mjs
+node scripts/check-graphics.mjs --all
+node scripts/check-resources.mjs
+node scripts/play-campaign.mjs --review
 node scripts/play-campaign.mjs --risk
 ```
 
@@ -34,7 +37,7 @@ Existing routes follow the stable alias automatically. Check the public URL afte
 
 ```sh
 node scripts/release-check.mjs https://krishvmehta.com/the-challenges
-node scripts/play-campaign.mjs https://krishvmehta.com/the-challenges --sound
+node scripts/play-campaign.mjs https://krishvmehta.com/the-challenges --review --sound
 node scripts/play-inputs.mjs https://krishvmehta.com/the-challenges
 ```
 
@@ -70,11 +73,11 @@ node scripts/site-check.mjs post dist
 node scripts/check-appearance.mjs verify dist
 ```
 
-Repeat the game release check for the public URL. Confirm the homepage link set. Start and pause The Parapet, War Games and The Gauntlet. Refresh The Challenges on its exact public path and confirm it restores the last checkpoint.
+Repeat the game release check for the public URL. Confirm the homepage link set. Start and pause The Parapet, War Games, The Gauntlet and Squad Battle. Refresh The Challenges on its exact public path and confirm it restores the last checkpoint.
 
 ## Rollback
 
-For a game regression, restore the last verified production deployment in the game project or redeploy its Git SHA. The first verified release was `432b0d2` (deployment `dpl_GaGprjcwYxRe63GmVY8i29Jqu7Wb`). Follow with a focused revert or fix on `main`. Rebuild the restored version locally and compare the stable alias and public URL with it.
+For a game regression, restore the last verified production deployment in the game project or redeploy its Git SHA. The last verified version before the graphics update was `c148186` (deployment `dpl_BM2XY5sB9vttykwS9QDff15YNHZ4`). The first verified release was `432b0d2` (deployment `dpl_GaGprjcwYxRe63GmVY8i29Jqu7Wb`). Follow with a focused revert or fix on `main`. Rebuild the restored version locally and compare the stable alias and public URL with it.
 
 To remove the public route, revert the routing commit in the domain repository. Review any conflicts against newer changes. Preserve the other games, headers and portfolio fallback.
 

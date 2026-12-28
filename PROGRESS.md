@@ -34,3 +34,11 @@
 - Published the input fixes and the new phone test at `e49f1d7`. Both production hosts passed the full asset comparison. Played a clean campaign, a risky campaign, a clean run with all four scouts and drills, and a fourth run using only touch. Reached both final outcomes. The touch run completed all three disarms, a bridge and a return from free sparring to results.
 - The first scripted rerun of a saved drill started its input clock late and took the charge. Changed the browser test to watch the first ready frame after refresh. Repeated all four drills, four submissions and the final balance break. Combat timing stayed the same.
 - Recorded the public load and frame measurements in `VERIFICATION.md`. Three WebKit follow-ups opened within a second after one 9.43 s startup. The initial delay remains unexplained. Local evidence and recordings stay outside version control.
+
+## Graphics Review on 28 December 2026
+
+- Matched the installed and published game at `c148186`. Used separate copies for the game and domain checks. Replayed individual exchanges and compared the same camera and pose selections on the original and revised heads and uniforms.
+- Reworked the guard, grip, weapons, materials, face and boot planting. Measured all six exchanges against the previous build. The peak one-step forearm rotation in the escape dropped from 156.9° to 7.9°. The heel held its plant through the sampled pin.
+- Lit the hall and approach, added a separate first-person shadow, rebuilt the night desk and illustrated four pages. The six-second exchange review can follow individual joints, step through the hold and save a PNG.
+- Changed the order of the slow connection downloads and the upload format for two large textures. The limited local touch run opened the menu in 3.01 s and started walking 1.41 s after Begin. Kept the full uniform swap and the first slow frames in the timing report.
+- Corrected the camera when moving across the edge of the mat. Matched the two departures and the volunteer's gesture to the scene. All 50 tests, the build and 242 roster checks passed. See [graphics and motion](GRAPHICS.md) and [verification](VERIFICATION.md) for the measurements and the hardware limits.

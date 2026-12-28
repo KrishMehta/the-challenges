@@ -49,10 +49,27 @@ Move relative to the opponent during a bout. Up closes distance. Left and right 
 
 Hold Grip and steer to turn a clinch or maintain a pin. A thrown or stripped dagger is gone for that bout. Step back before throwing. With no steel left, strikes use fists. First person switches out to show both riders during a grapple.
 
+## Review an Exchange
+
+Choose **Review exchange** on a bout result. Scrub the last six seconds or use the marks to find a contact. Click or tap a rider's head, chest, belt, hand or boot to pause and follow that part through the move. Click empty space to release it. **Save frame** downloads a PNG at the current drawing resolution without the controls.
+
+| Action | Keyboard and mouse | Standard controller | Touch |
+| --- | --- | --- | --- |
+| Play or pause | Space | Select Play or Pause | Play or Pause |
+| Turn or zoom | Drag, wheel, Q and E, minus and plus | Right stick or triggers | Drag across or up |
+| Cycle focus | C | Click right stick | Tap the rider |
+| Seek | Drag or step with comma and period | LB or RB for marks | Drag the timeline |
+| Change speed | Select the speed | X | Tap the speed |
+| Centre | Reset view | Y | Reset view |
+| Play from start | R | View | Rewind and play |
+| Return to result | Esc | B | Result |
+
+The review opens at half speed. Switch to quarter or normal speed to check timing. Reduced motion starts paused at the last mark. The recording lives in memory until you leave the bout. Reviewing a submission or escape leaves your progress and score intact.
+
 ## Modes and Saves
 
 - **Begin** starts the assessment. Each night you have up to two choices. Find the ledger to scout a particular opponent, or practise and recover without a name. Watch a spar, identify the tell and remember it in the morning. A successful drill gives a little more time to counter a familiar opponent.
-- **Training** has four repeatable drills. Reset at any time. **Free sparring** lets you choose both riders from the eleven portraits and select armed or unarmed play. Drag to rotate the model. Use the wheel or controller triggers to zoom.
+- **Training** shows the move as you highlight each of four repeatable drills. Reset at any time. **Free sparring** lets you choose both riders from the eleven portraits and select armed or unarmed play. Drag to rotate the model. Use the wheel or controller triggers to zoom.
 - **Settings** includes Cadet, Rider and Wingleader difficulty, camera, coaching, reduced motion, detail and three volume controls. Difficulty changes at the next bell. The browser may require a tap or key press before it plays sound.
 - **Continue** restores a checkpoint. Reloading during a fight restarts that bout. Choices and pending drills survive a reload. Saves use only `the-challenges.v1` in local storage on the current origin. If storage is unavailable, the menu says **Session only**.
 - Results stay on screen. Replay asks before replacing the campaign. Training, free sparring and revisiting the course leave the results available.
@@ -67,7 +84,7 @@ Bram Voss fills the physical mismatch associated with Oren. Nessa Tor, Calder Ro
 
 ## Checks and Credits
 
-See [verification](VERIFICATION.md) for the simulation, browser tests, capture options and measured performance. See [deployment and rollback](deploy/README.md) for the private repository and domain split.
+See [graphics and motion](GRAPHICS.md) for the visual review and rendering options. See [verification](VERIFICATION.md) for the simulation, browser tests, capture options and measured performance. See [deployment and rollback](deploy/README.md) for the private repository and domain split.
 
 The eleven riders, portraits, 46-joint rig, insignia, typography and terrain are adapted from the supplied *The Gauntlet* project. [The uniform workshop](scripts/attire.py) works from a local copy of the supplied sources. The generated uniforms are included. No workshop or adjacent repository is required for an ordinary build.
 
