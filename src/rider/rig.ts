@@ -1,7 +1,8 @@
 import { Bone, Euler, Quaternion, Vector3, type Skeleton, type SkinnedMesh } from 'three';
 
-import { clamp, mix, ease as envelope, q as angles, sides, v as vec } from '../game/frame';
+import { clamp, mix, fist, ease as envelope, q as angles, sides, v as vec } from '../game/frame';
 import { type Fighter, cadets } from '../game/fighters';
+import { heldBlade, sockets } from '../game/weapons';
 import { postures } from './posture';
 
 const { abs, max, min, sqrt, sin, cos } = Math;
@@ -33,6 +34,15 @@ class Joint {
     this.bone.quaternion.setFromEuler(new Euler(x, y, z, 'YXZ'));
     this.rotation.copy(this.bone.quaternion);
     if (this.parent) this.rotation.premultiply(this.parent.rotation);
+  }
+
+  // The glove and exposed hand share bind points. Move a rotation to
+  // the crease of this hand by translating the joint by p - R p.
+  pivot(rotation: Quaternion, offset: Vector3) {
+    this.bone.position.copy(this.bind).add(offset).sub(offset.applyQuaternion(rotation));
+    this.origin();
+    this.bone.quaternion.copy(rotation);
+    this.rotation.copy(rotation).premultiply(this.parent!.rotation);
   }
 
   absolute(q: Quaternion) {
@@ -79,9 +89,67 @@ function sleeve(arm: Joint, fore: Joint, hand: Joint, chest: Joint, side: number
   return lift;
 }
 
+// Curl the fingers over the palm and oppose the thumb across the index
+// and middle fingers. Work in the hand frame before applying the bind splay.
+function knuckles(bones: Record<string, Joint>, side: number, key: string, curl: number, size: number) {
+  const basis = angles(0, 0, side * bindArm);
+  const hinge = (slope: number, turn: number) =>
+    new Quaternion().setFromAxisAngle(vec(0, slope, 1).normalize().applyQuaternion(basis), -side * curl * turn);
+  const offset = (x: number, y: number, z: number) => vec(x * side, y, z).applyQuaternion(basis);
+  bones['Fingers' + key].pivot(hinge(0.102, 1.022), offset(-0.011 * size, 0.091 - 0.091 * size, 0));
+  bones['Tips' + key].pivot(hinge(0.138, 1.629), offset(0.011 - 0.021 * size, 0.117 - 0.122 * size, 0));
+  const thumb = min(1, 1.03 * curl);
+  const roll = angles(0.31 * thumb, side * 1.52 * thumb, -side * 0.3 * thumb);
+  roll.premultiply(basis).multiply(basis.clone().invert());
+  const tuck = envelope(1, 1.2, curl) * 0.004;
+  const pad = offset(0.012 - 0.026 * size + tuck, 0.048 - 0.048 * size, 0.04 - 0.036 * size - tuck);
+  bones['Thumb' + key].pivot(roll, pad);
+}
+
+const guardRotation = fist(1, vec(-0.24, 0.85, -0.46), vec(-1, 0.02, 0.39));
+const forward = vec(0, 0, -1);
+
+// Each sheath opens at a different angle. Turn the wrist around the actual
+// hilt, keeping it between the closed fingers and the pad of the thumb.
+function gripBlade(f: Fighter, axis: Vector3, weight: number, size: number) {
+  const drawing = f.move === 'draw';
+  const facing = angles(0, f.yaw);
+  const aim = axis.clone().applyQuaternion(facing.clone().invert());
+  // The blade leaves its socket on this same interval in heldBlade.
+  const raised = drawing ? envelope(0.255, 0.407, f.age) : 1;
+  const { fist, wrist } = f.points.hands[1];
+  const shoulder = f.points.shoulders[1];
+  const reach = fist.distanceTo(shoulder) / f.scale;
+  const slot = f.drawn < 0 ? f.blades[0] : f.drawn;
+  const atBelt = [-2.64, -2.62, 1.53][slot] ?? 0;
+  const roll = mix(atBelt, mix(-0.37, 0.32, envelope(0.424, 0.622, reach)), raised);
+  const basis = new Quaternion()
+    .setFromUnitVectors(forward, aim)
+    .premultiply(facing)
+    .multiply(angles(0, 0, roll))
+    .multiply(angles(0.465));
+  const target = fist.clone().sub(vec(-0.038, -0.07, 0).multiplyScalar(size * f.scale).applyQuaternion(basis));
+  const end = basis.multiply(angles(0, 0, -bindArm));
+  const rest = drawing ? facing.clone().multiply(guardRotation) : f.form.hands[1].rotation.clone();
+  // Bring the thumb past the ribs on the way to the two vertical sockets.
+  const mid = facing.multiply(angles(0.914, 0, -bindArm));
+  const rotation =
+    !drawing || slot > 1
+      ? rest.slerp(end, weight)
+      : rest.slerp(mid, weight).slerp(mid.slerp(end, weight), weight);
+  // Slide down the handle to accommodate a fully extended thrust.
+  const span = target.clone().sub(shoulder).multiplyScalar(1 / f.scale);
+  const margin = Math.max(0.53, axis.dot(span.clone().normalize()));
+  target.addScaledVector(axis, -clamp((span.length() - 0.576) / margin, 0, 0.024) * f.scale);
+  return { wrist: wrist.clone().lerp(target, weight), rotation, lift: raised * weight };
+}
+
 export class Rig {
   private readonly bones: Record<string, Joint> = Object.create(null);
   private readonly faces: SkinnedMesh[];
+  private bladeAxis?: Vector3;
+  private released = 0;
+  private wielder?: Fighter;
 
   constructor(skeleton: Skeleton, meshes: SkinnedMesh[]) {
     for (const bone of skeleton.bones) {
@@ -103,6 +171,20 @@ export class Rig {
         .clone()
         .sub(f.pos)
         .multiplyScalar(1 / f.scale);
+    const size = f.broad ? 1.06 : 0.96;
+    let weapon;
+    if (f.drawn >= 0) {
+      this.wielder = f;
+      this.released = f.time;
+      this.bladeAxis = heldBlade(f).axis;
+      weapon = gripBlade(f, this.bladeAxis, 1, size);
+    } else if (f.move === 'draw' && f.age < 0.18 && f.blades.length) {
+      const axis = sockets[f.blades[0]].axis.clone().applyQuaternion(p.pelvis);
+      weapon = gripBlade(f, axis, envelope(0, 0.17, f.age), size);
+    } else if (this.wielder === f && this.bladeAxis && f.time - this.released < 0.1) {
+      // Let the empty hand unwind when the weapon leaves it.
+      weapon = gripBlade(f, this.bladeAxis, 1 - envelope(0, 0.1, f.time - this.released), size);
+    } else this.wielder = undefined;
     b.Pelvis.bone.position.copy(local(p.hip));
     b.Pelvis.absolute(p.pelvis);
     b.Spine.absolute(p.spine);
@@ -132,22 +214,25 @@ export class Rig {
       clavicle.bone.position.copy(goal).sub(arm.bind);
       clavicle.local();
       const grip = p.hands[i];
-      reach(arm, fore, hand, local(pts.hands[i].wrist), grip.pole.clone());
+      const grasp = side === 1 ? weapon : undefined;
+      const palm = grasp?.rotation ?? grip.rotation;
+      const pole = grip.pole.clone();
+      if (grasp) {
+        pole.lerp(vec(1, -0.114, 0.61).applyQuaternion(angles(0, f.yaw)), grasp.lift);
+      }
+      reach(arm, fore, hand, local(grasp?.wrist ?? pts.hands[i].wrist), pole);
       const lift = sleeve(arm, fore, hand, b.Chest, side);
       const axis = hand.bind.clone().normalize().applyQuaternion(fore.rotation);
-      const relative = grip.rotation.clone().multiply(fore.rotation.clone().invert());
+      const relative = palm.clone().multiply(fore.rotation.clone().invert());
       const projection = relative.x * axis.x + relative.y * axis.y + relative.z * axis.z;
       const twist = Math.atan2(projection * Math.sign(relative.w), abs(relative.w));
       fore.absolute(new Quaternion().setFromAxisAngle(axis, 0.79 * twist).multiply(fore.rotation));
-      hand.absolute(grip.rotation);
+      hand.absolute(palm);
       b['Yoke' + key].absolute(clavicle.rotation.clone().slerp(arm.rotation, 0.49 + 0.51 * lift));
       b['Scale' + key].absolute(clavicle.rotation.clone().slerp(arm.rotation, 0.785 + 0.215 * lift));
       b['Elbow' + key].absolute(arm.rotation.clone().slerp(fore.rotation, 0.5));
       b['Cuff' + key].absolute(fore.rotation.clone().slerp(hand.rotation, 0.5));
-      const curl = grip.curl;
-      b['Fingers' + key].local(0.02, 0, -0.97 * side * curl);
-      b['Tips' + key].local(0, 0, -1.22 * side * curl);
-      b['Thumb' + key].local(-0.1 * curl, side * 0.55 * curl, -side * 1.08 * curl);
+      knuckles(b, side, key, grip.curl, size);
       b['Skirt' + key].local(-0.041 - 0.093 * foot.curl, side * 0.02, 0);
     }
     const t = f.time + f.id * 0.81;
@@ -159,8 +244,18 @@ export class Rig {
         0.02 * sin(t * 3) + drag * 0.07 * sin(f.cycle - j * 0.7)
       );
     for (let j = 0; j < 4; j++) b['Scarf' + j].local(-0.11 * drag, 0.034 * cos(t * 4 - j), 0.064 * sin(t * 4 - j));
-    const blinkTime = (t * 0.94 + 0.11 * sin(t * 0.75)) % 3.63;
-    const blink = envelope(1.17, 1.24, blinkTime) * (1 - envelope(1.25, 1.39, blinkTime));
+    // Stagger the first blink and vary the interval without resetting the
+    // lids when changing stance. A second, quicker blink follows every third.
+    const rhythm = f.time + 0.28 * sin(0.86 * t) + 0.41 * cos(0.53 * t);
+    const phase = (rhythm + (f.id * 1.61) % 2.18 + 10.95) % 10.95;
+    const close = (age: number) => envelope(0, 0.063, age) * (1 - envelope(0.078, 0.198, age));
+    const blink = max(
+      close(phase - 3.85),
+      close(phase - 6.52),
+      close(phase - 10.15),
+      0.83 * close(phase - 10.48)
+    );
+    const flinch = max(0.63 * p.strain, 0.91 * envelope(0, 0.158, f.impact));
     const portrait = f.mode === 'view' ? postures[cadets[f.id].base] : null;
     for (const mesh of this.faces) {
       const keys = mesh.morphTargetDictionary!,
@@ -168,7 +263,7 @@ export class Rig {
       const morph = (key: string, amount: number) => {
         if (keys[key] != null) weights[keys[key]] = amount;
       };
-      morph('Blink', max(blink, portrait?.squint ?? 0.045 + 0.56 * p.strain));
+      morph('Blink', max(blink, portrait?.squint ?? 0.045 + flinch));
       morph('Portrait', portrait ? 1 : 0);
       morph('Glance', 0.105 * Math.tanh(sin(t * 1.7) * 5));
       morph('Look', 0.08 * sin(t * 0.77));
