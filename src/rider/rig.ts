@@ -182,7 +182,7 @@ export class Rig {
     } else if (f.move === 'draw' && f.age < 0.18 && f.blades.length) {
       const axis = sockets[f.blades[0]].axis.clone().applyQuaternion(p.pelvis);
       weapon = gripBlade(f, axis, envelope(0, 0.17, f.age), size);
-    } else if (this.wielder === f && this.bladeAxis && f.time - this.released < 0.1) {
+    } else if (this.wielder === f && this.bladeAxis && f.time >= this.released && f.time - this.released < 0.1) {
       // Let the empty hand unwind when the weapon leaves it.
       weapon = gripBlade(f, this.bladeAxis, 1 - envelope(0, 0.1, f.time - this.released), size);
     } else this.wielder = undefined;

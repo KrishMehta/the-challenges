@@ -18,7 +18,20 @@ type Desk = Awaited<ReturnType<typeof import('./world/ledger').desk>>;
 
 type Mountains = Awaited<ReturnType<typeof import('./world/ascent').createAscent>>;
 export type Shot =
-  'home' | 'view' | 'walk' | 'list' | 'book' | 'demo' | 'duel' | 'watch' | 'outside' | 'talk' | 'portrait' | 'quiet';
+  | 'home'
+  | 'view'
+  | 'walk'
+  | 'list'
+  | 'book'
+  | 'demo'
+  | 'duel'
+  | 'result'
+  | 'review'
+  | 'watch'
+  | 'outside'
+  | 'talk'
+  | 'portrait'
+  | 'quiet';
 export type Cast = { fighter: Fighter; extra?: boolean; invisible?: boolean };
 export type SceneFrame = {
   shot: Shot;
@@ -27,6 +40,8 @@ export type SceneFrame = {
   time: number;
   duel?: Duel;
   week?: number;
+  speed?: number;
+  seek?: boolean;
   zoom: number;
   progress: number;
   yaw: number;
@@ -225,8 +240,7 @@ export class Studio {
     }
     this.loaded = true;
     this.first = false;
-    this.orbit = 0;
-    this.manual = 0;
+    this.center();
     this.shake = 0;
     this.cut = true;
     this.detail.restart();
@@ -346,12 +360,20 @@ export class Studio {
     const gettingUp = h?.phase === 'rise' && h.fromFloor ? Math.sin(Math.PI * clamp(h.age / riseTime(h))) : 0;
     const aim = mix(dist, Math.max(still ? 2.063 : 1.731, 1.72 / camera.aspect), z) + gettingUp * 0.796;
     this.range = mix(this.range, aim, alpha(7.9));
-    this.lens(this.yaw, this.focus, this.range, mix(1.404, still ? 2.57 : 2.206, z) + this.elevated, fov);
-    const preview = state.shot === 'demo';
+    const review = state.shot === 'review';
+    this.lens(
+      this.yaw + (review ? state.yaw : 0),
+      this.focus,
+      this.range,
+      mix(1.404, still ? 2.57 : 2.206, z) + this.elevated,
+      fov
+    );
+    const preview = state.shot === 'demo' || state.shot === 'result';
     const tall = camera.aspect <= 1;
     const raised = !preview && state.shot === 'duel' ? z * (this.small ? 0.053 : 0.035) : 0;
-    const width = preview ? (tall ? 1 : 0.478) : this.small ? 0.82 : 1;
-    const required = clearance(camera, d, width, preview && tall ? 0.415 : 1 - 2 * raised);
+    const width = preview ? (tall ? 1 : 0.478) : this.small && !review ? 0.82 : 1;
+    const height = preview && tall ? 0.415 : review ? (innerHeight <= 520 ? 0.754 : 0.824) : 1 - 2 * raised;
+    const required = clearance(camera, d, width, height);
     // A boot may enter the frame very quickly. Return more slowly to
     // the usual distance to avoid pumping with each step.
     this.room = this.cut ? required : Math.max(required, mix(this.room, required, alpha(3.1)));
@@ -359,6 +381,9 @@ export class Studio {
     if (preview) {
       if (tall) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.277, innerWidth, innerHeight);
       else camera.setViewOffset(innerWidth, innerHeight, -0.233 * innerWidth, 0, innerWidth, innerHeight);
+    } else if (review) {
+      camera.zoom = 1 + 1.69 * state.zoom;
+      camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.035, innerWidth, innerHeight);
     } else if (raised > 0.001) {
       camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * raised, innerWidth, innerHeight);
     }
@@ -451,6 +476,12 @@ export class Studio {
         this.cut ||= state.progress === 0;
         this.fighting(state, dt);
         break;
+      case 'review':
+        this.cut ||= !!state.seek;
+        state.seek = false;
+        this.fighting(state, dt);
+        break;
+      case 'result':
       case 'watch':
       case 'duel':
         this.fighting(state, dt);
@@ -464,6 +495,7 @@ export class Studio {
   render(state: SceneFrame, dt: number) {
     if (!this.loaded || state.cast.length !== this.active.length) return;
     if (state.shot !== 'book' && !document.hidden && this.detail.observe(dt)) this.resize();
+    dt *= state.speed ?? 1;
     this.motionTime += dt;
     this.renderer.toneMappingExposure =
       state.shot === 'demo' ? 0.03 + 0.97 * ease(0, 0.088, Math.min(state.progress, 1 - state.progress)) : 1;

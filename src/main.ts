@@ -2,6 +2,7 @@ import './type.css';
 import './menu.css';
 import './panels.css';
 import './hud.css';
+import './review.css';
 
 import {
   morning,
@@ -18,11 +19,13 @@ import * as pages from './pages';
 import { Bout, type Card } from './mat';
 import { place } from './game/venue';
 import { focusItem, type Device } from './input';
+import { Review } from './review';
 import { preview } from './training';
 import * as ui from './menus';
 import { lobby, problem, Stage, tableau } from './stage';
 
 class Challenges extends Stage {
+  private review?: Review;
   private backPage = 'home';
   private seat: ui.Seat = 'player';
 
@@ -35,9 +38,11 @@ class Challenges extends Stage {
     this.home();
   }
   private home(focus?: string) {
+    this.bout = undefined;
     this.mount(lobby(), () => this.screen('home', ui.home(this.data, this.save.temporary), focus));
   }
   private picker(focus?: string) {
+    this.bout = undefined;
     const view = tableau('view', [place(this.data.free[this.seat], 0, 0, 0, 'view')]);
     const previous = this.page === 'picker' ? this.state?.frame : undefined;
     view.frame.zoom = previous?.zoom ?? 0.037;
@@ -85,6 +90,12 @@ class Challenges extends Stage {
   act(key: string) {
     const page = this.page;
     if (page !== 'play') this.audio.play('select');
+    if (page === 'review' && this.review && this.bout) {
+      if (key !== 'back') return this.review.act(key);
+      const bout = this.bout;
+      this.review = undefined;
+      return void this.mount(bout.setting, () => this.screen('result', bout.summary(), 'inspect'));
+    }
     if (key === 'back') {
       if (page === 'pause') return this.play();
       if (page === 'result') {
@@ -172,7 +183,16 @@ class Challenges extends Stage {
     const bout = this.bout;
     if (bout && bout.setting === this.state) {
       if (key === 'retry' && ['play', 'pause', 'result'].includes(page)) return this.fight(bout.card);
+      if (key === 'inspect' && page === 'result') {
+        const review = (this.review = new Review(bout, this.prefs.motion));
+        return void this.mount(review.setting, () => {
+          this.screen('review', review.html(), 'toggle');
+          review.bind();
+        });
+      }
       if (key === 'finish') {
+        this.studio.center();
+        bout.setting.frame.shot = 'result';
         const r = this.data.record;
         if (bout.card.mode === 'free') {
           r.played++;
@@ -198,6 +218,7 @@ class Challenges extends Stage {
     this.mount(this.bout.setting);
   }
   private training() {
+    this.bout = undefined;
     this.screen('training', ui.training(this.data));
   }
   private demonstrate(lesson: ui.Drill) {
@@ -220,6 +241,7 @@ class Challenges extends Stage {
     this.resume();
   }
   private resume() {
+    this.bout = undefined;
     const c = this.data.campaign!;
     this.save.write();
     const present = (html: string) => this.mount(pages.conversation(c), () => this.screen('story', html));

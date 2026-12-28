@@ -57,6 +57,39 @@ async function lesson(name, time) {
   await snap(name + '-report', 320);
   assert.ok((await body()).includes('Well read'), await body());
   assert.ok((await saved()).record.lessons.includes(name));
+  if (name === 'disarm') {
+    const prior = await saved();
+    await click('inspect');
+    await screen('review');
+    const slider = page.locator('.timeline input');
+    await wait(270);
+    await key.press('Space');
+    assert.equal(await action('toggle').textContent(), 'Play');
+    const start = Number(await slider.inputValue());
+    assert.ok(start > 0);
+    await key.press('Period');
+    assert.equal(Number(await slider.inputValue()), start + 1);
+    await key.press('Comma');
+    assert.equal(Number(await slider.inputValue()), start);
+    const bar = await slider.boundingBox();
+    await mouse.click(bar.x + 0.68 * bar.width, bar.y + bar.height / 2);
+    assert.ok(Number(await slider.inputValue()) > start);
+    await mouse.move(840, 425);
+    await mouse.down();
+    await mouse.move(956, 425, { steps: 10 });
+    await mouse.up();
+    await mouse.wheel(0, -120);
+    await snap('exchange');
+    await click('center');
+    await click('speed');
+    await click('speed');
+    await key.press('r');
+    await action('toggle').filter({ hasText: 'Replay' }).waitFor();
+    await key.press('Escape');
+    await screen('result');
+    assert.deepEqual(await saved(), prior);
+    log('Rewound the disarm one tick, orbited, zoomed, replayed to the end and restored the result.');
+  }
   await click('home');
   log('Mouse guard completed ' + name);
 }

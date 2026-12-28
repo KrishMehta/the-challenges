@@ -65,7 +65,8 @@ export const labels = {
 };
 export type Device = keyof typeof labels;
 export type Key = keyof typeof labels.keyboard;
-export type Mode = 'busy' | 'menu' | 'play' | 'picker';
+export type Mode = 'busy' | 'menu' | 'play' | 'picker' | 'review';
+const canOrbit = (mode: Mode) => mode === 'picker' || mode === 'review';
 type Act = Exclude<Key, 'move' | 'side'>;
 type Handlers = {
   mode: () => Mode;
@@ -205,7 +206,7 @@ export class Controls {
     document.addEventListener(
       'wheel',
       e => {
-        if (this.handlers.mode() === 'picker' && !(e.target as Element).closest('.panel')) {
+        if (canOrbit(this.handlers.mode()) && !(e.target as Element).closest('.panel')) {
           e.preventDefault();
           this.handlers.zoom(-clamp(e.deltaY, -60, 60) * 0.0025);
         }
@@ -262,6 +263,14 @@ export class Controls {
       if (!e.repeat) this.press(action, e.code);
       return;
     }
+    if (mode === 'review') {
+      const reviewKey: Record<string, string> = { Space: 'toggle', Comma: 'earlier', Period: 'later' };
+      if (reviewKey[e.code]) {
+        e.preventDefault();
+        if (!e.repeat || e.code !== 'Space') this.handlers.act(reviewKey[e.code]);
+        return;
+      }
+    }
     if (e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) selected()?.click();
@@ -272,7 +281,7 @@ export class Controls {
       if (!e.repeat) this.handlers.act('back');
       return;
     }
-    if (mode === 'picker' && ['KeyQ', 'KeyE', 'Minus', 'Equal'].includes(e.code)) {
+    if (canOrbit(mode) && ['KeyQ', 'KeyE', 'Minus', 'Equal'].includes(e.code)) {
       e.preventDefault();
       if (e.code === 'KeyQ' || e.code === 'KeyE') this.handlers.look(e.code === 'KeyQ' ? -0.179 : 0.179, 0);
       else this.handlers.zoom(e.code === 'Equal' ? 0.085 : -0.085);
@@ -318,11 +327,11 @@ export class Controls {
       return;
     }
     if (el) return;
-    if (mode === 'picker' || mode === 'play') {
+    if (canOrbit(mode) || mode === 'play') {
       if ((e.target as Element).closest('.panel')) return;
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      if (mode === 'picker' || type === 'touch' || e.button === 1 || e.altKey)
+      if (canOrbit(mode) || type === 'touch' || e.button === 1 || e.altKey)
         this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       else this.press(e.button === 2 ? 'guard' : 'strike', 'p' + e.pointerId);
     }
@@ -348,7 +357,7 @@ export class Controls {
       const x = (e.clientX - drag.x) / innerHeight,
         y = (e.clientY - drag.y) / innerHeight;
       this.handlers.look(x * 4.64, y * 2.18);
-      if (this.handlers.mode() === 'picker' && Math.abs(y) > Math.abs(x)) this.handlers.zoom(-y * 1.28);
+      if (canOrbit(this.handlers.mode()) && Math.abs(y) > Math.abs(x)) this.handlers.zoom(-y * 1.28);
       drag.x = e.clientX;
       drag.y = e.clientY;
     }
@@ -400,7 +409,7 @@ export class Controls {
         else if (edge(+key) && value) this.press(value, 'g' + key);
       }
     } else if (mode !== 'busy') {
-      if (mode === 'picker') {
+      if (canOrbit(mode)) {
         this.handlers.look(rx * dt * 2.5, 0);
         this.handlers.zoom((Number(now.has(7)) - Number(now.has(6)) - ry) * dt * 0.74);
       }
@@ -417,6 +426,11 @@ export class Controls {
       if (edge(0)) selected()?.click();
       else if (edge(1) || edge(9)) this.handlers.act('back');
       else if (edge(8)) this.handlers.act('retry');
+      else if (mode === 'review') {
+        if (edge(2)) this.handlers.act('speed');
+        if (edge(3)) this.handlers.act('center');
+        if (edge(4) || edge(5)) this.handlers.act(edge(4) ? 'before' : 'after');
+      }
     }
     this.prev = now;
   }

@@ -81,11 +81,11 @@ export abstract class Stage {
       mode: () => this.mode(),
       act: key => this.act(key),
       look: (dx, dy) => {
-        if (this.page === 'picker' && this.state) this.state.frame.yaw += dx;
+        if ((this.page === 'picker' || this.page === 'review') && this.state) this.state.frame.yaw += dx;
         else if (this.playing) this.studio.pivot(dx, dy);
       },
       zoom: d => {
-        if (this.page === 'picker' && this.state)
+        if ((this.page === 'picker' || this.page === 'review') && this.state)
           this.state.frame.zoom = Math.min(1, Math.max(0, this.state.frame.zoom + d));
       },
       input: device => this.device(device),
@@ -123,7 +123,9 @@ export abstract class Stage {
   abstract device(device: Device): void;
 
   mode(): Mode {
-    return this.busy ? 'busy' : this.playing ? 'play' : this.page === 'picker' ? 'picker' : 'menu';
+    if (this.busy) return 'busy';
+    if (this.playing) return 'play';
+    return this.page === 'picker' || this.page === 'review' ? this.page : 'menu';
   }
   apply() {
     const p = this.prefs;

@@ -7,6 +7,7 @@ export const etched = {
   shrink: '<path d="M11 4v7H4M24 11h-7V4M17 24v-7h7M4 17h7v7"/>',
   stats: '<path d="M5 24v-9l4-3v12M12 24V7l3-4 2 4v17M20 24V12l4 3v9M2 24h25"/>',
   person: '<path d="M9 12Q6 3 14 3Q22 3 19 12L17 16Q25 18 26 24H2Q3 18 11 16ZM11 16l3 5 3-5"/>',
+  play: '<path d="M8 4 24 14 8 24Z" fill="currentColor"/>',
   pause: '<path d="M10 6v16m8-16v16" stroke-width="3"/>',
   replay: '<path d="M6 15a9 9 0 1 1 3 6M2 10l4 5 5-5"/>',
   jump: '<path d="M14 23V4M6 12l8-8 8 8M4 23h4m12 0h4" stroke-width="2.3"/>',

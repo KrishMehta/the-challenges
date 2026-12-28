@@ -1,5 +1,6 @@
 import { type Cue } from './audio';
 import { chapters, causeText, matchRules, pairing, scheduled } from './game/campaign';
+import { Exchange } from './game/exchange';
 import { Duel, type Event, type Rules } from './game/duel';
 import { cadets, first, heavy, imogen, type Input } from './game/fighters';
 import { clamp, step } from './game/frame';
@@ -104,6 +105,7 @@ function feedback(d: Duel, bridged: boolean) {
 
 export class Bout {
   readonly duel: Duel;
+  readonly exchange: Exchange;
   readonly brain: Opponent;
   readonly setting: Setting;
   private until = 0;
@@ -142,6 +144,7 @@ export class Bout {
             armed: this.lesson === 'disarm'
           };
     const d = (this.duel = new Duel(options));
+    this.exchange = new Exchange(d);
     this.brain = new Opponent(d, this.lesson ?? 'fight');
     const view = frame();
     view.shot = 'duel';
@@ -172,7 +175,11 @@ export class Bout {
         campaign: match || night,
         skip: !!this.lesson,
         armed: d.rules.armed,
-        step: p => this.step(p),
+        step: p => {
+          const next = this.step(p);
+          this.exchange.record();
+          return next;
+        },
         hud: (device, hints) => this.readout(device, hints)
       }
     };
@@ -424,7 +431,7 @@ export class Bout {
         first(d.rival.id) + ' · ' + this.title,
         title,
         report(this.earned ? praise[this.lesson] : drillTip(this.lesson, d), first(d.rival.id)) +
-          actions(options) +
+          actions(options + button('inspect', 'Review exchange')) +
           link('home', 'Main menu')
       );
     }
@@ -455,7 +462,8 @@ export class Bout {
         actions(
           next +
             button('retry', match ? 'Retry' : 'Rematch', !match || (!win && d.rules.armed)) +
-            (match ? '' : button('free', 'Change riders'))
+            (match ? '' : button('free', 'Change riders')) +
+            button('inspect', 'Review exchange')
         ) +
         link('home', 'Main menu')
     );

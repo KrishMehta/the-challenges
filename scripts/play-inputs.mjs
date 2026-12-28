@@ -122,6 +122,40 @@ async function play(touch) {
     else await pad();
     assert.match(await page.locator('#screen').innerText(), /well read/i);
     pass((touch ? 'Two thumbs' : 'Standard gamepad') + ' completed the rush, catch, turn and pin.');
+    const saved = () => page.evaluate(() => localStorage.getItem('the-challenges.v1'));
+    const before = await saved();
+    await wait(330);
+    await shot('rush-result');
+    await choose('inspect');
+    await screen('review');
+    const bar = page.locator('.timeline input');
+    await page.waitForFunction(() => document.querySelector('.timeline input').valueAsNumber >= 169);
+    await choose('toggle');
+    const time = await bar.inputValue();
+    await wait(130);
+    assert.equal(await bar.inputValue(), time);
+    if (touch) {
+      await choose('speed');
+      assert.equal(await page.locator('[data-action=speed]').textContent(), '0.25×');
+      const box = await bar.boundingBox();
+      await page.touchscreen.tap(box.x + 0.784 * box.width, box.y + box.height / 2);
+      assert.ok(Number(await bar.inputValue()) > Number(time));
+    } else {
+      await press(5);
+      assert.ok(Number(await bar.inputValue()) > Number(time));
+      await press(2);
+      assert.equal(await page.locator('[data-action=speed]').textContent(), '0.25×');
+      await pad([], [0, 0, 0.81, -0.39]);
+      await wait(350);
+      await pad();
+    }
+    await wait(180);
+    await shot('review');
+    if (touch) await choose('back');
+    else await press(1);
+    await screen('result');
+    assert.equal(await saved(), before);
+    pass((touch ? 'Touch scrub and quarter speed' : 'Gamepad orbit and zoom') + ' returned to the same score.');
     if (touch) {
       await choose('leave');
       await choose('lesson-escape');
@@ -186,6 +220,7 @@ async function play(touch) {
     if (touch) await fingers();
     else await pad();
     await screen('result');
+    await wait(332);
     await shot('yield');
     assert.match(await page.locator('#screen').innerText(), /tap out/i);
     await choose('retry');
