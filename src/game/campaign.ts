@@ -185,21 +185,25 @@ export const labels: Record<Checkpoint, string> = {
 export const rivals = [
   {
     cue: 'The shoulder drops',
+    simpleNote: 'When his shoulder drops, hold Guard to slip past the charge. Switch to Strike to pin him.',
     note: 'Wait for the lead boot to plant. Step across the rush and turn back for his arm.',
     wrong: 'The hand comes up'
   },
   {
     cue: 'The blade pulls back',
+    simpleNote: 'The first twitch is a feint. Hold Guard as she draws the blade back to disarm her.',
     note: 'Let the false start pass. Raise your guard as the steel comes forward.',
     wrong: 'The first twitch'
   },
   {
     cue: 'Both hands reach',
+    simpleNote: 'He grabs after the jab. Keep holding Guard to break his grip.',
     note: 'The jab is bait. Deflect the reach or brace and turn out of the grip.',
     wrong: 'The lead foot lifts'
   },
   {
     cue: 'A second straight',
+    simpleNote: 'He punches twice. Hold Guard until you see an opening, then hold Strike to counter.',
     note: 'Block the first. Move off the line of the second before he can pull his hand back.',
     wrong: 'A long shoulder dip'
   }

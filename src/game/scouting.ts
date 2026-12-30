@@ -38,7 +38,7 @@ export class Observation {
     if (this.applied || d.grip || d.time > 8 || r.hit) return '';
     if (r.id === heavy) {
       if (r.move === 'rush') return this.planted ? 'His boot plants' : 'The shoulder dips';
-      if (d.time < 2) return 'Wait for the lead boot';
+      if (d.time < 2) return d.simple ? 'Watch his shoulder' : 'Wait for the lead boot';
     }
     if (r.id === duelist) {
       if (this.cut) return 'The blade comes forward';

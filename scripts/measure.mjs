@@ -140,8 +140,8 @@ async function measure(browser, touch) {
         await page.locator('#hud[data-kind="bout"]:visible').waitFor();
       }
       await wait(160);
-      if (touch) await pad(round ? 'fake' : 'draw');
-      else await page.keyboard.press(round ? 'f' : 'q');
+      if (touch) await pad(round ? 'guard' : 'draw');
+      else await page.keyboard.press(round ? 'Shift' : 'q');
       await wait(580);
       if (touch) await pad(round ? 'strike' : 'toss');
       else await page.keyboard.press(round ? 'j' : 'g');

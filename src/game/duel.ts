@@ -19,10 +19,12 @@ import {
 } from './frame';
 import { lock, onMat, phase, releaseTime, reverse, riseTime, tapOnMat, type Grip } from './grapple';
 import { fadeFrom, standing, stepFeet } from './motion';
+import { finishBalance, type SimpleSparring } from './simple';
 import { beltHilt, bladeLength, heldBlade, sockets } from './weapons';
 
 const { abs, max, min, sin, PI } = Math;
 export type Difficulty = 0 | 1 | 2;
+export const escapeSpace = 0.591;
 export type Rules = {
   player: number;
   opponent: number;
@@ -103,6 +105,7 @@ function wear(f: Fighter) {
 
 export class Duel {
   readonly rules: Rules;
+  simple?: SimpleSparring;
   readonly you: Fighter;
   readonly rival: Fighter;
   readonly events: Event[] = [];
@@ -184,6 +187,10 @@ export class Duel {
         stagger: 0
       }[move] * slow;
     if (light) f.wind += clamp((f.chain - 2) * 0.083, 0, 0.28);
+    if (cpu && this.simple && attacks.has(move)) {
+      const warning = this.simple.tuning.warning;
+      f.wind = max(f.wind, warning + (move === 'rush' || move === 'hook' ? 0.19 : 0));
+    }
     f.active = move === 'rush' ? 0.339 : move === 'hook' ? 0.23 : move === 'reach' ? 0.185 : 0.167;
     f.duration =
       f.wind +
@@ -206,6 +213,7 @@ export class Duel {
       f.lastHand = f.side;
       if (move === 'rush' || move === 'hook') f.stats.heavy++;
       if (!cpu) {
+        this.simple?.committed(this);
         const signature = move === 'cross' || move === 'jab' ? 'straight' : move;
         this.repeats = signature === this.previous ? this.repeats + 1 : 1;
         this.previous = signature;
@@ -213,7 +221,7 @@ export class Duel {
     }
     const cost =
       move === 'rush' ? 0.195 : move === 'hook' ? 0.145 : move === 'feint' ? 0.042 : move === 'draw' ? 0.024 : 0.089;
-    if (move !== 'stagger') f.fatigue = clamp(f.fatigue + cost);
+    if (move !== 'stagger') f.fatigue = clamp(f.fatigue + cost * (this.simple && !cpu ? 0.57 : 1));
     if (f.guard > 0.04 && f.blendTime <= 0) fadeFrom(f, 0.074);
     f.guard = 0;
     f.reachBuffer = 0;
@@ -226,7 +234,8 @@ export class Duel {
     f.time += dt;
     f.age += dt;
     f.sinceAction += dt;
-    if (f.move !== 'ready' && f.age >= f.duration) {
+    const cover = this.simple && f === this.you && input.guard && f.hit && f.age > f.wind + 0.12;
+    if (f.move !== 'ready' && (f.age >= f.duration || cover)) {
       fadeFrom(f, 0.098);
       f.move = 'ready';
       f.age = 0;
@@ -283,7 +292,7 @@ export class Duel {
       f.guardAge = 0;
       f.offGuard += dt;
     }
-    f.guard = clamp(f.guard + dt * (guard ? 8.67 : -7.9));
+    f.guard = clamp(f.guard + dt * (guard ? (this.simple && f === this.you ? 16 : 8.67) : -7.9));
     if (m === 'ready') {
       const floor =
         f === this.you ? this.rules.strain * 0.68 * (1 - ease(4.5, 11, this.time)) : this.rules.tired ? 0.39 : 0;
@@ -402,6 +411,7 @@ export class Duel {
     f.fatigue = clamp(f.fatigue + 0.071 * power);
     f.stats.damage++;
     f.open = max(0.31, power * 0.568);
+    if (this.simple && f === this.rival && f.balance < finishBalance) f.open = this.simple.tuning.opening;
     f.staggerSide = by.side;
     f.vel.copy(front(by.yaw)).multiplyScalar(power * 2.16);
     fadeFrom(f, 0.06);
@@ -457,7 +467,10 @@ export class Duel {
     if (t > f.active + 0.038) {
       f.hit = true;
       const recovery = m === 'rush' ? 0.742 : m === 'hook' ? 0.512 : m === 'reach' ? 0.449 : 0.267;
-      f.open = max(f.open, recovery * (1 + 0.25 * f.fatigue));
+      f.open = max(
+        f.open,
+        this.simple && f === this.rival ? this.simple.tuning.opening : recovery * (1 + 0.25 * f.fatigue)
+      );
       f.balance = max(0.07, f.balance - (m === 'rush' ? 0.462 : 0.195));
       f.stats.misses++;
       this.emit('miss', f);
@@ -515,11 +528,14 @@ export class Duel {
     const hand = zone === 'right' || zone === 'left';
     const facing = abs(delta(heading(g.pos, f.pos) - g.yaw)) < 1.33;
     const covered = g.guard > 0.387 && facing;
+    const assisted = g === this.you ? this.simple : undefined;
+    const parryTime = (assisted ? f.wind + 0.18 : 0.262) + (g === this.you && this.rules.drill ? 0.099 : 0);
     const parry =
       covered &&
-      g.freshGuard &&
-      g.guardAge > 0 &&
-      g.guardAge < 0.262 + (g === this.you && this.rules.drill ? 0.099 : 0);
+      assisted?.lesson !== 'escape' &&
+      (assisted?.lesson === 'guard' ||
+        assisted?.lesson === 'disarm' ||
+        (g.freshGuard && g.guardAge > 0 && g.guardAge < parryTime));
     // A blocked fist cannot finish its original arc through the guard.
     // Anchor the follow-through to the point that actually made contact.
     f.hitTime = f.age;
@@ -527,7 +543,7 @@ export class Duel {
     f.deflection = parry ? 1 : covered || hand ? 0.42 : 0;
     if (grabbing) {
       if (covered && parry && f.parry <= 0 && g.open <= 0) {
-        f.open = 0.49;
+        f.open = assisted?.tuning.opening ?? 0.49;
         f.balance *= 0.65;
         g.parry = 0.539;
         g.stats.parries++;
@@ -541,12 +557,13 @@ export class Duel {
       if (parry || (this.final && g === this.rival && this.repeats > 1)) {
         g.parry = 0.61;
         g.stats.parries++;
-        f.open = 0.632;
+        f.open = assisted?.tuning.opening ?? 0.632;
         f.balance *= 0.58;
         if (armed) this.lose(f, 'strip', g);
         this.emit('parry', g);
       } else {
         this.emit('block', g);
+        if (assisted) f.open = assisted.tuning.opening;
         g.vel.addScaledVector(front(f.yaw), 0.952);
         g.fatigue = clamp(g.fatigue + 0.05);
         if (g.balance < 0.09 && heavy) this.hurt(g, f, 0.723, false);
@@ -664,7 +681,7 @@ export class Duel {
           ) {
             this.emit('catch', target);
             target.guard = 0.89;
-            target.parry = 0.391;
+            target.parry = this.simple && target === this.you ? this.simple.tuning.opening : 0.391;
             target.stats.guarded++;
           } else if (!this.grip) {
             this.hurt(target, a.by, 0.803, false);
@@ -760,8 +777,14 @@ export class Duel {
       h.roll = mix(h.roll, h.lift * direction, step * 8);
       const escaping = max(0, defender.x * direction);
       const resistance = !cpu && defender.guard ? 0.167 : !cpu ? 0.259 * abs(defender.x) : 0;
-      const pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.128 * max(0, attacker.y) + strain - resistance : -0.66;
-      const push = (0.28 + (braced ? 0.968 : !cpu ? 0.447 : h.bridged ? 0.558 : 0.085) * escaping) * h.lift;
+      let pressure = attacker.hold ? 0.163 + 0.576 * brace + 0.128 * max(0, attacker.y) + strain - resistance : -0.66;
+      // Give the player time to see the escape cue, then tighten the hold.
+      const assisted = cpu ? this.simple : undefined;
+      if (assisted && pressure > 0 && h.age < 1.4) pressure *= assisted.tuning.pinPressure;
+      const push =
+        assisted && !braced && !h.bridged
+          ? 0
+          : (0.28 + (braced ? 0.968 : !cpu ? 0.447 : h.bridged ? 0.558 : 0.085) * escaping) * h.lift;
       const modifier = (cpu ? -1 : 1) * novice * 0.35;
       h.pressure = clamp(h.pressure + step * (pressure + modifier - 0.234 * push));
       h.space = clamp(h.space + step * (push - pressure * 0.434 - (attacker.hold ? 0 : -0.27) + modifier * -0.44));
@@ -772,8 +795,8 @@ export class Duel {
       if (h.pressure >= 1 && h.age > 1.022 && !coach) {
         under.stats.taps++;
         this.finish(top, 'submission');
-      } else if (h.space >= (cpu ? 0.591 : 0.793) || (coach && h.age > 2.89) || h.age > 5.87) {
-        h.escaped = h.space >= (cpu ? 0.591 : 0.793);
+      } else if (h.space >= (cpu ? escapeSpace : 0.793) || (coach && h.age > 2.89) || h.age > 5.87) {
+        h.escaped = h.space >= (cpu ? escapeSpace : 0.793);
         if (h.escaped) {
           under.stats.escapes++;
           this.emit('escape', under);
@@ -812,6 +835,7 @@ export class Duel {
       return;
     }
     this.projectiles();
+    if (this.simple) p = this.simple.controls(this, p);
     if (this.grip) {
       this.struggle(p, r);
       return;

@@ -94,6 +94,10 @@ async function play(touch) {
   try {
     await page.goto(site.url, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-action=continue]').waitFor({ timeout: 30000 });
+    await choose('settings');
+    await choose('set-simple');
+    if (touch) await choose('back');
+    else await press(1);
     await choose('training');
     await screen('training');
     await choose('lesson-rush');

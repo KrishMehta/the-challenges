@@ -120,6 +120,37 @@ kbd {
 [data-device=touch] .sides { bottom: max(1.6dvh,env(safe-area-inset-bottom)); font-size: .8em; }
 [data-device=touch] #hud[data-kind=watch] .sides { bottom: var(--base); }
 [data-device=touch] #hud[data-kind=bout] #hother { display: none; }
+#hud.simple { --cue: #f5dbab; }
+#hud.simple[data-cue=guard] { --cue: #ffab89; }
+#hud.simple[data-cue=strike] { --cue: #a5ebbd; }
+.simple #htip:not(:empty) {
+  font-size: 1.08em; line-height: 1.3; padding: .38em .87em;
+  background: linear-gradient(90deg,transparent,#0a0b0ee6 10% 90%,transparent);
+  color: var(--cue); font-weight: 550;
+}
+.simple #htip kbd { color: var(--cue); border-color: currentColor; }
+.simple #meter { width: min(13em,28vw); height: 3px; margin-top: -.52em; background: #ffffff42; }
+.simple #meter i { background: var(--cue); box-shadow: 0 0 5px #ffdc9844; }
+.simple .moves { height: calc(3.13 * var(--key)); bottom: max(6dvh,var(--foot)); }
+.simple .hit, .simple .brace {
+  width: 44%; font-size: max(13px,calc(var(--key) * .248)); font-weight: 650;
+  background: radial-gradient(ellipse at top,#4b4031c4,#080a0dd9);
+}
+.simple .hit, .simple .brace { bottom: 0; }
+.simple .blade { right: 8%; top: 10%; }
+.simple .blade.inactive { display: none; }
+.simple .yield {
+  display: none; position: static; width: auto; min-width: 48px; height: 37px;
+  aspect-ratio: auto; border-radius: 4px; font-size: .83em; padding: 0 .6em;
+}
+[data-device=touch] .simple .yield { display: grid; }
+.simple .press.held { background: radial-gradient(#685332e3,#a67532da); }
+.simple[data-cue=guard] .brace, .simple[data-cue=strike] .hit {
+  outline: 2px solid var(--cue); outline-offset: 3px; color: var(--cue);
+  box-shadow: inset 0 0 10px #ffedd233, 0 0 1.1em #090a0dc9;
+}
+.simple[data-cue=guard] .brace.held { background: #64291fe0; }
+.simple[data-cue=strike] .hit.held { background: #24533ce0; }
 @media (max-height: 560px) {
   #hud { font-size: clamp(13px,3.52dvh,17px); --top: max(2.2dvh,env(safe-area-inset-top)); }
   .hud-head { max-width: 32%; }

@@ -46,6 +46,7 @@ export type Input = {
   hold: boolean;
   tap: boolean;
   strike: boolean;
+  striking: boolean;
   power: boolean;
   evade: boolean;
   clinch: boolean;
@@ -60,6 +61,7 @@ export const neutral = (): Input => ({
   hold: false,
   tap: false,
   strike: false,
+  striking: false,
   power: false,
   evade: false,
   clinch: false,

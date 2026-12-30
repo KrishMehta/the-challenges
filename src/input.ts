@@ -334,10 +334,24 @@ export class Controls {
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       if (canOrbit(mode) || type === 'touch' || e.button === 1 || e.altKey)
         this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 };
-      else this.press(e.button === 2 ? 'guard' : 'strike', 'p' + e.pointerId);
+      else this.mouseButtons(e.buttons);
+    }
+  }
+  // While a mouse button is held, additional presses and releases arrive
+  // as pointer moves. Track both so Guard can interrupt a held Strike.
+  private mouseButtons(buttons: number) {
+    for (const [action, mask] of [
+      ['strike', 1],
+      ['guard', 2]
+    ] as const) {
+      const source = 'mouse-' + action;
+      if (!(buttons & mask)) this.held.delete(source);
+      else if (!this.held.has(source)) this.press(action, source);
     }
   }
   private move(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && (this.held.has('mouse-strike') || this.held.has('mouse-guard')))
+      this.mouseButtons(e.buttons);
     if (e.pointerType === 'mouse' && this.handlers.mode() !== 'play') {
       const el = target(e.target);
       if (el?.closest('#screen') && !el.matches(':disabled')) focusItem(el, false);
@@ -365,6 +379,7 @@ export class Controls {
     }
   }
   private up(e: PointerEvent) {
+    if (e.pointerType === 'mouse') this.mouseButtons(0);
     this.held.delete('p' + e.pointerId);
     target(e.target)?.classList.remove('held');
     if (this.stick?.id === e.pointerId) {
@@ -448,6 +463,7 @@ export class Controls {
     p.x = clamp(this.padX + this.touchX + Number(down.has('right')) - Number(down.has('left')), -1, 1);
     p.y = clamp(this.padY + this.touchY + Number(down.has('forward')) - Number(down.has('back')), -1, 1);
     p.hold = down.has('clinch');
+    p.striking = down.has('strike');
     p.guard = down.has('guard') || this.pressed.has('guard');
     p.tap = down.has('tap');
     for (const name of ['clinch', 'strike', 'power', 'fake', 'draw', 'toss', 'evade'] as const)

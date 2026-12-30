@@ -15,6 +15,7 @@ export interface Run {
   reset?: boolean;
   skip?: boolean;
   armed?: boolean;
+  simple?: boolean;
   campaign?: boolean;
   step: (p: Input) => string | undefined;
   hud: (device: Device, hints: boolean) => Readout;

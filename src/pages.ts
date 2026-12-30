@@ -14,7 +14,7 @@ import {
 } from './game/campaign';
 import { cadets, first } from './game/fighters';
 import { place } from './game/venue';
-import { actions, button, exercises, heading, link, panel, report, type Drill } from './menus';
+import { actions, button, exercises, heading, link, panel, report, simpleTips, type Drill } from './menus';
 import { tableau } from './stage';
 
 export const planned = (c: Campaign) => scheduled[c.week];
@@ -23,11 +23,15 @@ export function firstLesson(c: Campaign): Drill {
   return a.cause === 'submission' || a.stats.slips > 0 ? 'guard' : 'rush';
 }
 
-export function recovery(c: Campaign) {
+export function recovery(c: Campaign, simple: boolean) {
   const assessment = c.history[0];
   const safe = assessment.win || (assessment.cause === 'yield' && !assessment.held);
-  const goal =
-    firstLesson(c) === 'guard'
+  const hook = firstLesson(c) === 'guard';
+  const goal = simple
+    ? hook
+      ? 'When I swing, keep your guard up. I’ll show you where that leaves my arm.'
+      : 'Keep your guard up when I charge. As soon as I go past you, catch my arm.'
+    : hook
       ? 'Catch the hook as the hand moves. A long guard gives her time to grab you.'
       : 'Give me one step to the side. Then catch my arm before I can turn around.';
   return panel(
@@ -44,7 +48,7 @@ export function recovery(c: Campaign) {
       link('home', 'Save and leave')
   );
 }
-export function friend(c: Campaign) {
+export function friend(c: Campaign, simple: boolean) {
   const ri = c.at === 'rhiannon';
   const lesson = ri ? firstLesson(c) : 'escape';
   return panel(
@@ -53,10 +57,12 @@ export function friend(c: Campaign) {
     report(
       ri
         ? 'I’ll give you the same opening as many times as you need.'
-        : 'If someone gets both hands on you, you’ll want to pull straight back. I’m counting on it. Try turning instead.',
+        : simple
+          ? 'Let me get a grip first. I’ll show you how to break it, even if I get you on your back.'
+          : 'If someone gets both hands on you, you’ll want to pull straight back. I’m counting on it. Try turning instead.',
       ri ? 'Rhiannon' : 'Sawyer'
     ) +
-      `<p>${exercises[lesson].tip}</p>` +
+      `<p>${simple ? simpleTips[lesson] : exercises[lesson].tip}</p>` +
       actions(button('partner', 'Take the mat', true) + button('pass', ri ? 'Go to Sawyer' : 'Rest for the night')) +
       link('home', 'Save and leave')
   );
@@ -82,7 +88,12 @@ export function book(c: Campaign) {
   );
 }
 
-export function plan(c: Campaign) {
+function scoutNote(c: Campaign, simple: boolean) {
+  const rival = rivals[c.week - 1];
+  return simple ? rival.simpleNote : rival.note;
+}
+
+export function plan(c: Campaign, simple: boolean) {
   const n = c.night;
   const found = n.list === 'found';
   const title = found ? cadets[planned(c)].name : 'Pairing unknown';
@@ -101,7 +112,7 @@ export function plan(c: Campaign) {
       : 'I’ll learn the name when they call mine.';
   const notes: string[] = [];
   if (n.spent.includes('scout'))
-    notes.push(n.studied ? rivals[c.week - 1].note : 'The exchange went by too quickly to call.');
+    notes.push(n.studied ? scoutNote(c, simple) : 'The exchange went by too quickly to call.');
   if (n.spent.includes('drill'))
     notes.push(
       n.trained ? 'You practised the counter. Your timing window is wider.' : 'You left the drill before completing it.'
@@ -147,7 +158,7 @@ export function notes(c: Campaign) {
       link('home', 'Save and leave')
   );
 }
-export function matchPage(c: Campaign) {
+export function matchPage(c: Campaign, simple: boolean) {
   const id = pairing(c);
   const same = id === planned(c);
   const effect = c.night.effect;
@@ -163,7 +174,7 @@ export function matchPage(c: Campaign) {
               'Her right hand hangs loose. It keeps wandering back to the hilt.',
               'He wraps his knuckles twice, then tests each finger on its own.'
             ][c.week - 1];
-  const note = c.night.studied && same ? report(rivals[c.week - 1].note, 'Last night') : '';
+  const note = c.night.studied && same ? report(scoutNote(c, simple), 'Last night') : '';
   const talk =
     c.week === 1
       ? 'Challenges allow steel. A tap might save your life. Don’t wait for the instructor.'

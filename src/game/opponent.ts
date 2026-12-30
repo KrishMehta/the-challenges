@@ -111,6 +111,7 @@ export class Opponent {
       (duel.rules.tired ? 0.082 : 0) -
       (duel.rival.id === xaden ? 0.028 : 0);
     this.next = exercise === 'fight' ? (duel.final ? 1.295 : 1.006) : 0.842;
+    if (duel.simple && exercise === 'fight') this.next += duel.simple.tuning.firstDelay;
   }
 
   private random() {
@@ -197,7 +198,8 @@ export class Opponent {
     const repeated = seen.repeats > 1;
     const threat = attacks.has(seen.move);
     const danger = threat || seen.move === 'feint';
-    const lapse = clamp(0.42 - level * 0.118 + (f.fatigue - 0.32) * 0.36 - (aware ? 0.328 : 0), 0.048, 0.71);
+    const grace = d.simple?.tuning.grace ?? 0;
+    const lapse = clamp(0.42 - level * 0.118 + (f.fatigue - 0.32) * 0.36 - (aware ? 0.328 : 0) + grace, 0.048, 0.71);
     if ((spar || this.exercise === 'open') && seen.move !== this.lastMove && danger && t > this.lastThreat + 0.21) {
       this.lastThreat = t;
       if (repeated && threat) {
@@ -227,10 +229,11 @@ export class Opponent {
       this.spent = true;
       return a;
     }
+    if (d.simple && f.open > 0) return a;
     if (this.spent) {
       this.spent = false;
       const lag = [0.522, 0.319, 0.145][level] + this.random() * 0.236 + 0.284 * f.fatigue;
-      this.readyAt = Math.max(this.readyAt, t + (this.attackDelay || lag));
+      this.readyAt = Math.max(this.readyAt, t + (this.attackDelay || lag) + grace);
       this.attackDelay = 0;
     }
     if (spar && level > 0 && seen.blade && f.balance < 0.77 && f.sinceAction < 0.76) {

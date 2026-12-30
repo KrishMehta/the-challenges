@@ -6,6 +6,7 @@ export const key = 'the-challenges.v1';
 
 export interface Preferences {
   difficulty: Difficulty;
+  simple: boolean;
   view: 'third' | 'first';
   motion: boolean;
   hints: boolean;
@@ -27,6 +28,7 @@ export function journal(reduced = false): Journal {
     campaign: null,
     settings: {
       difficulty: 1,
+      simple: true,
       view: 'third',
       motion: reduced,
       hints: true,
@@ -47,7 +49,7 @@ export function restore(raw: string | null, reduced = false): Journal {
     if (!raw) return out;
     const data = JSON.parse(raw),
       src = data.settings ?? {};
-    for (const name of ['hints', 'motion', 'muted'] as const)
+    for (const name of ['hints', 'motion', 'muted', 'simple'] as const)
       if (typeof src[name] === 'boolean') out.settings[name] = src[name];
     for (const name of ['volume', 'score', 'effects'] as const)
       if (Number.isFinite(src[name])) out.settings[name] = clamp(src[name]);

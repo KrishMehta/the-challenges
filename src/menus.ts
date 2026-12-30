@@ -2,6 +2,7 @@ import { crest } from './emblem';
 import { chapters, dates, labels as steps, type Campaign } from './game/campaign';
 import { cadets, first } from './game/fighters';
 import { habits } from './game/opponent';
+import type { Drill } from './game/simple';
 import { icon, wingArrow, wordmark, type Glyph } from './glyphs';
 import { labels, type Device } from './input';
 import { presets } from './rider/pose';
@@ -91,7 +92,13 @@ export const exercises = {
     tip: 'Time your guard to the steel, or dodge the cut and catch the extended wrist.'
   }
 };
-export type Drill = keyof typeof exercises;
+export type { Drill };
+export const simpleTips: Record<Drill, string> = {
+  rush: 'Hold Guard to sidestep the rush. Switch to Strike and keep holding through the pin.',
+  guard: 'Hold Guard as the hook comes in. A good block leaves an opening for Strike.',
+  escape: 'Let your partner grab you. Hold Guard to break free, even on your back.',
+  disarm: 'Hold Guard when you see the blade coming. You’ll catch the wrist and knock the dagger loose.'
+};
 export function training(data: Journal) {
   return (
     panel(
@@ -161,7 +168,7 @@ export function picker(data: Journal, seat: Seat, device: Device) {
   );
 }
 
-export function paused(title: string, canRetry: boolean, canSkip: boolean, campaign: boolean) {
+export function paused(title: string, canRetry: boolean, canSkip: boolean, campaign: boolean, simple?: boolean) {
   return panel(
     title,
     'Paused',
@@ -169,6 +176,7 @@ export function paused(title: string, canRetry: boolean, canSkip: boolean, campa
       button('back', 'Resume', true) +
         (canRetry ? button('retry', 'Retry') : '') +
         (canSkip ? button('skip', 'Leave drill') : '') +
+        (simple === undefined ? '' : button('set-simple', 'Sparring · ' + (simple ? 'Simple' : 'Classic'))) +
         button('instructions', 'How to play') +
         button('settings', 'Settings') +
         rule +
@@ -189,6 +197,7 @@ export function settings(p: Preferences) {
     'The Challenges',
     'Settings',
     `<div class="settings">
+    ${row('simple', 'Sparring', p.simple ? 'Simple' : 'Classic')}
     ${row('difficulty', 'Difficulty', difficulties[p.difficulty])}
     ${row('view', 'Standing view', p.view === 'first' ? 'First person' : 'Third person')}
     ${row('motion', 'Reduced motion', on(p.motion))}
@@ -196,21 +205,44 @@ export function settings(p: Preferences) {
     ${row('hints', 'Coaching', on(p.hints))}
     ${row('muted', 'Mute', on(p.muted))}
     ${range('volume', 'Volume')}${range('score', 'Music')}${range('effects', 'Voices & effects')}
-  </div><p class="fine">Difficulty applies at the next bell. Grappling always uses the outside view.</p>${link('back', 'Back')}`,
+  </div><p class="fine">${p.simple ? 'Hold Strike to attack or pin. Hold Guard to defend or escape.' : 'Classic uses manual footwork, strikes, dodges and grip controls.'} Difficulty changes at the next bell.</p>${link('back', 'Back')}`,
     'options'
   );
 }
 
-export function instructions(device: Device) {
+export function instructions(device: Device, simple: boolean) {
   const k = labels[device];
   const mouse = device === 'keyboard';
   const control = (name: string, binding: string) => `<div><span>${name}</span><b>${binding}</b></div>`;
-  return panel(
-    'Practice notes',
-    'How to play',
-    `<div class="equipment">
+  const tabs = `<div class="equipment">
     ${toggle('guide-keyboard', 'Keys', mouse)}${toggle('guide-pad', 'Gamepad', device === 'pad')}${toggle('guide-touch', 'Touch', device === 'touch')}
-    </div>
+    </div>`;
+  if (simple)
+    return panel(
+      'Simple sparring',
+      'How to play',
+      tabs +
+        `<div class="bindings">
+      ${control('Strike · attack or pin', mouse ? 'J / Left click' : device === 'touch' ? 'Strike' : k.strike)}
+      ${control('Guard · block or escape', mouse ? 'Shift / K / Right click' : k.guard)}
+      </div>
+      <p><b>Hold Strike</b> to step in, land a combination and pin your rival. You can also tap for one attack.</p>
+      <p><b>Hold Guard</b> to block or escape when the bar turns red. Switch to Strike on green and hold it through the pin.</p>
+      <div class="bindings">
+      ${control('Move · optional on the mat', k.move)}
+      ${control('Draw · throw from range', k.draw + ' · ' + k.toss)}
+      ${control('Yield · hold briefly', k.tap)}
+      ${control('View · retry · pause', k.view + ' · ' + k.retry + ' · ' + k.pause)}
+      </div>
+      <p class="fine">Choose Classic in Pause or Settings for manual combos, dodges and grappling.</p>
+      ${link('back', 'Back')}`,
+      'guide'
+    );
+  return panel(
+    'Classic sparring',
+    'How to play',
+    tabs +
+      `
     <div class="bindings">
     ${control('Move relative to rival', k.move)}
     ${control('Guard · press late to parry', mouse ? 'Shift / K / Right click' : k.guard)}

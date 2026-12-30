@@ -80,6 +80,9 @@ try {
   const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
   assert.equal(res.status(), 200);
   assert.equal(page.url(), url);
+  await click('settings');
+  await click('set-simple');
+  await click('back');
   await click('continue');
   await walk();
   await page.setViewportSize({ width: 390, height: 844 });

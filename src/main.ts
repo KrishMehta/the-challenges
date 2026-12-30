@@ -72,6 +72,10 @@ class Challenges extends Stage {
   private options(key: string) {
     const p = this.prefs;
     switch (key) {
+      case 'simple':
+        p.simple = !p.simple;
+        this.bout?.setSimple(p.simple);
+        break;
       case 'difficulty':
         p.difficulty = ((p.difficulty + 1) % 3) as 0 | 1 | 2;
         break;
@@ -141,14 +145,16 @@ class Challenges extends Stage {
       this.backPage = page;
       this.screen(
         key,
-        key === 'settings' ? ui.settings(this.prefs) : ui.instructions(this.input.device),
+        key === 'settings' ? ui.settings(this.prefs) : ui.instructions(this.input.device, this.prefs.simple),
         key === 'instructions' ? 'back' : undefined
       );
       return;
     }
-    if (key.startsWith('guide-')) return this.screen('instructions', ui.instructions(key.slice(6) as Device), key);
+    if (key.startsWith('guide-'))
+      return this.screen('instructions', ui.instructions(key.slice(6) as Device, this.prefs.simple), key);
     if (key.startsWith('set-')) {
       this.options(key.slice(4));
+      if (page === 'pause') return this.pause(key);
       this.screen('settings', ui.settings(this.prefs), key);
       return;
     }
@@ -216,7 +222,7 @@ class Challenges extends Stage {
   private pause(focus?: string) {
     const run = this.state?.run;
     if (!run) return;
-    this.screen('pause', ui.paused(run.title, !!run.reset, !!run.skip, !!run.campaign), focus);
+    this.screen('pause', ui.paused(run.title, !!run.reset, !!run.skip, !!run.campaign, run.simple), focus);
   }
 
   private bout?: Bout;
@@ -233,7 +239,7 @@ class Challenges extends Stage {
     if (note.dataset.lesson === lesson) return;
     note.dataset.lesson = lesson;
     const drill = ui.exercises[lesson];
-    note.textContent = drill.tip;
+    note.textContent = this.prefs.simple ? ui.simpleTips[lesson] : drill.tip;
     const name = document.getElementById('demo-name')!;
     name.textContent = '';
     name.dataset.status = 'loading';
@@ -261,10 +267,10 @@ class Challenges extends Stage {
       case 'lesson':
         return this.fight({ mode: 'match' });
       case 'ward':
-        return present(pages.recovery(c));
+        return present(pages.recovery(c, this.prefs.simple));
       case 'rhiannon':
       case 'sawyer':
-        return present(pages.friend(c));
+        return present(pages.friend(c, this.prefs.simple));
       case 'book':
         this.audio.play('paper');
         return present(pages.book(c));
@@ -274,9 +280,9 @@ class Challenges extends Stage {
           const lesson = practicePlan(c) as ui.Drill;
           return this.fight({ mode: 'drill', lesson, opponent: lesson === 'guard' || lesson === 'disarm' ? 1 : 3 });
         }
-        return present(pages.plan(c));
+        return present(pages.plan(c, this.prefs.simple));
       case 'morning':
-        return present(pages.matchPage(c));
+        return present(pages.matchPage(c, this.prefs.simple));
       case 'debrief':
         void this.studio.prepareOutside().catch(() => {});
         return present(pages.debrief(c));

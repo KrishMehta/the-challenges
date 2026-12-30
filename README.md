@@ -26,7 +26,18 @@ Open [krishvmehta.com/the-challenges](https://krishvmehta.com/the-challenges) in
 
 ### Controls
 
-Move relative to the opponent during a bout. Up closes distance. Left and right circle. The fighters face each other automatically. Use the left stick or movement keys to walk between scenes.
+**Simple** sparring is the default for new and returning players. Hold **Strike** to step into range, chain punches and finish a pin. Tap for one attack. When the red bar appears, hold **Guard** to block, sidestep a charge or escape a hold. Switch to **Strike** on green and keep holding through the fall.
+
+| Action | Keyboard or mouse | Standard gamepad | Touch in landscape |
+| --- | --- | --- | --- |
+| Strike, counter or pin | J or left click | X | Strike |
+| Guard or escape | Shift, K or right click | LT | Guard |
+
+Movement and daggers are optional on the mat. Move up to close the distance or sideways to circle. In armed bouts, use **Draw** to switch from punches to cuts. Step back to throw. The fighters face each other automatically.
+
+#### Full Controls
+
+Change **Sparring** in Pause or Settings to switch between Simple and Classic without restarting. Classic gives you manual control over distance, attack timing and grappling. The keyboard and controller shortcuts below also work in Simple. The extra touch buttons appear in Classic.
 
 | Action | Keyboard or mouse | Standard gamepad | Touch in landscape |
 | --- | --- | --- | --- |
@@ -46,7 +57,7 @@ Move relative to the opponent during a bout. Up closes distance. Left and right 
 | Pause | Esc | Menu | Pause |
 | Menu selection | Arrows, Enter and Esc | D-pad, A and B | Tap |
 
-Hold Grip and steer to turn a clinch or maintain a pin. A thrown or stripped dagger is gone for that bout. Step back before throwing. With no steel left, strikes use fists. First person switches out to show both riders during a grapple.
+In Classic, hold Grip and steer to turn a clinch or maintain a pin. A thrown or stripped dagger is gone for that bout. With no steel left, strikes use fists. First person switches out to show both riders during a grapple.
 
 ## Features
 
@@ -60,9 +71,9 @@ Results stay on screen. Replay asks before replacing the campaign. Training, fre
 
 ### First Exchange
 
-Choose **Training** and **Turn the rush**. Watch the front boot. If you step as soon as the shoulder drops, Bram can adjust. Move to one side and dodge after the boot plants. When he passes, hold Grip and steer across him. Keep the grip through the fall and shift toward the shoulder he lifts. Letting go gives him room to turn.
+Choose **Training** and **Turn the rush**. In Simple, hold Guard as Bram charges. When he passes, switch to Strike to catch his arm. Keep holding until the pin bar fills. In **Break a hold**, let your partner grab you, then hold Guard until you’re free.
 
-On defence, release your guard between attacks. Raise it as the hand comes forward to deflect. If caught, brace and turn. On your back, turn toward the rising shoulder and bridge as you lift. On a phone you can steer with your left thumb and use Guard, then Bridge, with your right.
+In Classic, dodge sideways after the front boot plants, hold Grip and steer across him. Follow the shoulder he lifts. To escape on your back, turn toward the rising shoulder and bridge as you lift.
 
 ### Review an Exchange
 
@@ -92,7 +103,7 @@ The review opens at half speed. Switch to quarter or normal speed to check timin
 | [Bout](src/game/duel.ts) and [opponent](src/game/opponent.ts) | Footwork, attack timing, fatigue, recovery and reactions to delayed observations |
 | [Grappling](src/game/grapple.ts) and [weapons](src/game/weapons.ts) | Clinches, throws, pins, escapes and dagger contact |
 | [Campaign](src/game/campaign.ts) and [scouting](src/game/scouting.ts) | Night choices, the ledger, drills and the next opponent |
-| [Input](src/input.ts) and [saves](src/save.ts) | Device controls, preferences and campaign checkpoints |
+| [Input](src/input.ts), [Simple sparring](src/game/simple.ts) and [saves](src/save.ts) | Device controls, assisted footwork and grips, preferences and campaign checkpoints |
 | [Rider rig](src/rider/rig.ts) and [motion](src/game/motion.ts) | Joint poses, hand and foot placement and contact landmarks |
 | [Recording](src/game/exchange.ts) and [review](src/review.ts) | Recent poses, contact marks, camera focus and frame export |
 | [Training hall](HALL.md), [mountain approach](ASCENT.md) and [sound](SOUND.md) | Architecture, lighting, scenery, room response and spatial audio |

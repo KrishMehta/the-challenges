@@ -1,15 +1,16 @@
 import { type Cue } from './audio';
 import { chapters, causeText, matchRules, pairing, scheduled } from './game/campaign';
 import { Exchange } from './game/exchange';
-import { Duel, type Event, type Rules } from './game/duel';
+import { Duel, escapeSpace, type Event, type Rules } from './game/duel';
 import { cadets, first, heavy, imogen, type Input } from './game/fighters';
 import { clamp, step } from './game/frame';
 import { Opponent, pinSide } from './game/opponent';
 import { Observation } from './game/scouting';
+import { finishBalance, SimpleSparring } from './game/simple';
 import { look, place } from './game/venue';
 import type { Readout } from './hud';
 import { labels, type Device } from './input';
-import { actions, button, exercises, link, panel, report, type Drill } from './menus';
+import { actions, button, exercises, link, panel, report, simpleTips, type Drill } from './menus';
 import type { Setting, Stage } from './stage';
 import { frame } from './studio';
 
@@ -56,16 +57,18 @@ function achievement(lesson: Drill, d: Duel) {
   if (lesson === 'guard') return s.parries > 0;
   if (lesson === 'disarm') return d.rival.stats.lost > 0;
   if (lesson === 'escape') return s.escapes > 0 && !d.grip;
-  return s.slips > 0 && s.counters > 0 && d.result?.win && d.result.cause === 'submission';
+  const defended = s.slips > 0 || (d.simple && (s.guarded > 0 || d.rival.stats.misses > 0));
+  return defended && s.counters > 0 && d.result?.win && d.result.cause === 'submission';
 }
 const praise: Record<Drill, string> = {
-  rush: 'You let the charge pass, caught the arm and kept the far shoulder down.',
+  rush: 'You stopped the charge, caught the arm and kept the far shoulder down.',
   guard: 'You caught the hand on the way in. Step into the opening for a grip.',
   escape: 'Your hips turned before the grip could tighten. Now you can get back to your feet.',
   disarm: 'The blade is on the leather. Watch the free hand while you close.'
 };
 
 function drillTip(lesson: Drill, d: Duel) {
+  if (d.simple) return simpleTips[lesson];
   if (lesson !== 'rush' || !d.result?.win) return exercises[lesson].tip;
   if (!d.you.stats.slips)
     return d.you.stats.damage
@@ -88,13 +91,17 @@ function feedback(d: Duel, bridged: boolean) {
   if (d.result?.win) {
     if (s.slips && s.counters) return 'You used the miss to take the arm and stayed with the turn.';
     if (r.lost) return 'Once the dagger was loose, you closed the distance.';
-    if (s.parries) return 'The late guard left a clear path inside.';
+    if (s.parries) return 'Your guard left a clear path inside.';
     if (s.reversals) return 'You turned a loose grip against your opponent.';
     if (d.result.cause === 'stoppage') return 'The instructor called the match before the blade could go any farther.';
     if (d.result.cause === 'knockout')
       return 'The last blow found an opponent already off balance. The healers take over.';
     return 'You held the shoulder down through the last attempt to roll.';
   }
+  if (d.simple)
+    return d.result?.cause === 'submission'
+      ? 'Hold Guard as soon as you’re grabbed. Keep holding until you’re back on your feet.'
+      : 'Hold Guard when your opponent attacks. Switch to Strike when you see an opening.';
   if (s.misses > 1) return 'You reached too far. One more step would have put the wrist in range.';
   if (r.reversals) return 'They turned your grip. Keep holding and steer across their feet.';
   if (s.lost) return 'You lost the wrist. Draw inside an opening, or keep both hands free.';
@@ -144,6 +151,7 @@ export class Bout {
             armed: this.lesson === 'disarm'
           };
     const d = (this.duel = new Duel(options));
+    if (prefs.simple) d.simple = new SimpleSparring(d.rules.difficulty, this.lesson);
     this.exchange = new Exchange(d);
     this.brain = new Opponent(d, this.lesson ?? 'fight');
     const view = frame();
@@ -175,6 +183,7 @@ export class Bout {
         campaign: match || night,
         skip: !!this.lesson,
         armed: d.rules.armed,
+        simple: prefs.simple,
         step: p => {
           const next = this.step(p);
           this.exchange.record();
@@ -183,6 +192,11 @@ export class Bout {
         hud: (device, hints) => this.readout(device, hints)
       }
     };
+  }
+
+  setSimple(simple: boolean) {
+    this.duel.simple = simple ? new SimpleSparring(this.duel.rules.difficulty, this.lesson) : undefined;
+    this.setting.run!.simple = simple;
   }
 
   private say(line: string, speaker = 'Xaden', length = 2.9) {
@@ -201,6 +215,12 @@ export class Bout {
     foley(this.stage, d, e);
     if (e.kind === 'punch' || e.kind === 'fall') this.stage.studio.hit(e.value);
     switch (e.kind) {
+      case 'block':
+        if (d.simple) this.mark(player ? 'Blocked' : 'Guarded');
+        break;
+      case 'punch':
+        if (d.simple && player) this.mark(d.rival.balance < finishBalance ? 'Off balance' : 'Hit');
+        break;
       case 'parry':
         if (!d.events.some(a => a.kind === 'disarm')) this.mark(player ? 'Deflected' : 'Parried');
         break;
@@ -281,7 +301,7 @@ export class Bout {
     d.tick(p, cpu);
     this.study?.update(d);
     if (d.grip?.bridged) this.bridge = true;
-    if (d.final && this.brain.reads > this.readCount) {
+    if (d.final && !d.simple && this.brain.reads > this.readCount) {
       this.readCount = this.brain.reads;
       if (d.time > this.previous + 2.14) {
         this.previous = d.time;
@@ -296,7 +316,7 @@ export class Bout {
     }
     for (const e of d.events) this.respond(e);
     if (this.lesson) this.earned = !!achievement(this.lesson, d);
-    if (d.you.fatigue > 0.835 && !this.exhausted) {
+    if (!d.simple && d.you.fatigue > 0.835 && !this.exhausted) {
       this.mark('Breathe · lower your guard', 1.55);
       this.exhausted = true;
     } else if (d.you.fatigue < 0.58) this.exhausted = false;
@@ -306,6 +326,50 @@ export class Bout {
       for (const { fighter } of this.setting.frame.cast.slice(2)) look(fighter, at, d.reaction, 0.033);
     }
     if (!this.lesson && this.duel.result?.win && !d.final) this.stage.audio.play('cheer', -0.2, 0.83);
+  }
+
+  private simpleCoach(device: Device, simple: SimpleSparring): Readout {
+    const d = this.duel,
+      h = d.grip;
+    const strike = keycap(device === 'touch' ? 'Strike' : labels[device].strike);
+    const guard = keycap(labels[device].guard);
+    switch (simple.prompt(d)) {
+      case 'wait':
+        if (this.lesson === 'escape') return { tip: 'Let your partner grab you' };
+        return { tip: `Hold ${guard} to defend`, action: 'guard' };
+      case 'guard':
+        return {
+          tip: `Hold ${guard} to ${d.rival.move === 'rush' ? 'sidestep' : 'block'}`,
+          action: 'guard',
+          meter: d.rival.hit || !d.rival.wind ? 1 : clamp(d.rival.age / d.rival.wind)
+        };
+      case 'counter':
+        return {
+          tip: `Hold ${strike} to counter`,
+          action: 'strike',
+          meter: clamp(Math.max(d.rival.open, d.you.slip, d.you.parry) / simple.tuning.opening)
+        };
+      case 'pin':
+        return {
+          tip: `Hold ${strike} to ${d.final ? 'turn' : 'pin'}`,
+          action: 'strike',
+          meter: h?.phase === 'pin' ? h.pressure : undefined
+        };
+      case 'escape':
+        return {
+          tip: `Hold ${guard} to escape`,
+          action: 'guard',
+          meter: h?.phase === 'pin' ? clamp(h.space / escapeSpace) : undefined
+        };
+      case 'rise':
+        return { tip: 'Back to your feet' };
+      case 'down':
+        return {};
+      case 'ready':
+        return {
+          tip: device === 'touch' ? `Hold ${strike} to attack` : `Hold ${strike} to attack · ${guard} to defend`
+        };
+    }
   }
 
   private coach(device: Device) {
@@ -375,35 +439,46 @@ export class Bout {
     return `Guard ${k('guard')} · Strike ${k('strike')} · Grip ${k('clinch')}`;
   }
 
+  private objective() {
+    const d = this.duel;
+    if (this.lesson) {
+      if (!d.simple) return exercises[this.lesson].goal;
+      return {
+        rush: 'Stop the rush and pin',
+        guard: 'Block the hook',
+        disarm: 'Disarm your partner',
+        escape: 'Escape the hold'
+      }[this.lesson];
+    }
+    if (d.final) return 'Break his balance or escape';
+    if (d.simple) return d.rules.armed ? 'Win by pin or blade' : 'Pin your opponent';
+    return d.rules.armed ? 'Armed · Force a submission' : 'Unarmed · No killing';
+  }
+
   private readout(device: Device, hints: boolean): Readout {
     const d = this.duel,
       me = d.you,
       h = d.grip,
       a = labels[device];
-    const objective = this.lesson
-      ? exercises[this.lesson].goal
-      : d.final
-        ? 'Break his balance or escape'
-        : !d.rules.armed
-          ? 'Unarmed · No killing'
-          : 'Armed · Force a submission';
     const done = this.earned || d.result;
     const line = this.until > d.time && (!done || this.speaker === 'Instructor');
+    const reminder = d.simple && hints && !done ? this.study?.reminder(d) : '';
+    const reset = device === 'touch' ? 'Tap ↻ to reset' : a.retry + ' · Reset';
+    const yieldHint = device === 'touch' ? '' : 'Hold ' + a.tap + ' to yield';
+    let advice: Readout = {};
+    if (!done && d.tapTime > 0) advice = { tip: 'Hold to tap out', meter: clamp(d.tapTime / 0.575) };
+    else if (!done && (hints || this.lesson))
+      advice = d.simple ? this.simpleCoach(device, d.simple) : { tip: this.coach(device) };
     return {
       title: device === 'touch' && this.card.mode === 'free' ? this.title + ' · ' + first(d.rival.id) : this.title,
-      task: objective,
-      note: this.lesson
-        ? device === 'touch'
-          ? 'Tap ↻ to reset'
-          : a.retry + ' · Reset'
-        : device !== 'touch'
-          ? 'Hold ' + a.tap + ' to yield'
-          : '',
+      task: this.objective(),
+      note: reminder || (this.lesson ? reset : yieldHint),
       you: first(me.id),
       other: first(d.rival.id),
       steel: d.rules.armed ? me.blades.length : undefined,
       drawn: me.drawn !== -1,
-      tip: done ? '' : d.tapTime > 0 ? 'Hold to tap out' : hints || this.lesson ? this.coach(device) : '',
+      hideBlade: !!d.simple && !!(this.lesson || h || done),
+      ...advice,
       line: line ? this.caption : '',
       speaker: line ? this.speaker : '',
       alert: done
@@ -413,7 +488,6 @@ export class Bout {
         : this.expires > d.time
           ? this.alert
           : '',
-      meter: d.tapTime > 0 && !done ? clamp(d.tapTime / 0.575) : undefined,
       grip: 'Grip',
       go: h?.phase === 'pin' && h.top !== me ? 'Bridge' : 'Dodge'
     };

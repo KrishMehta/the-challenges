@@ -12,13 +12,20 @@ node scripts/release-check.mjs
 ```
 
 - `npm run build:production` runs `npm test`, `npm run test:assets`, the TypeScript check and the Vite production build. The asset check validates the riders, joint weights, textures and hall. The packaging step limits the output to the game page and its assets.
-- The 50 tests cover the timing of a rush, early and late defence, misses, reversals, pins, escapes, disarms, throws, knockout landings, preparation, campaign outcomes and checkpoint validation. The belt test follows all three hilts through extraction on all three difficulties. The contact test checks the fist's forward travel after impact. The rig checks measure the boot, elbow, hilt and scabbard from the skinned pose. The other checks cover adaptive resolution, previews, gaze, exertion, seeking, both departures at the substitution, walking bounds and the six-second recording window. The arrival camera test checks 3,240 combinations of screen shape, position, lens, turn and lift.
-- [The roster check](scripts/check-roster.ts) runs all 121 ordered pairs twice, armed and unarmed. Three simulated players stand idle, repeat an advancing strike or use delayed defence and counters. On the fixed Rider seed, all 242 idle players lost, all 242 counter players won by submission and none of the repeated punches alone won. This establishes a path through the matchups on that seed. It does not measure player win rates.
+- The [Simple sparring tests](tests/simple.test.ts) follow the on-screen actions with a delay of 375 or 600 ms. They cover the campaign, all four lessons, older saves, a single tap from range, a held combination, overlapping inputs and a late escape. Leaving the controls idle must never earn the escape drill.
+- The Classic and rendering tests cover the timing of a rush, early and late defence, misses, reversals, pins, escapes, disarms, throws, knockout landings, preparation, campaign outcomes and checkpoint validation. The belt test follows all three hilts through extraction on all three difficulties. The contact test checks the fist's forward travel after impact. The rig checks measure the boot, elbow, hilt and scabbard from the skinned pose. The other checks cover adaptive resolution, previews, gaze, exertion, seeking, both departures at the substitution, walking bounds and the six-second recording window. The arrival camera test checks 3,240 combinations of screen shape, position, lens, turn and lift.
+- [The roster check](scripts/check-roster.ts) runs all 121 ordered pairs both armed and unarmed on a fixed Rider seed. In Simple, a simulated player following the visible prompts with a 500 ms delay won all 242 bouts using only Strike and Guard. In Classic, all 242 idle players lost, all 242 counter players won by submission and none of the repeated punches alone won. These results describe the scripted approaches on that seed.
 - [The release check](scripts/release-check.mjs) fetches each file anonymously, refuses redirects, checks MIME type, cache and crawler headers and compares SHA-256 digests to the build. The page, its slash variant, 146 assets and a second page load make 149 checks on the domain. The standalone destination needs 148.
 
 ## Playthroughs
 
-Use Chrome with WebGL 2. These scripts use Playwright in fresh profiles. They start an ephemeral local server by default. To test production, append the full HTTPS game URL. The scripts read the screen and saved progress and send ordinary button presses, movement and pointer events. Timing still matters, so inspect the capture if a counter misses.
+Use Chrome with WebGL 2. Run the [Simple sparring check](scripts/play-simple.mjs) against the local build. It tries a counter and pin, an escape, drawing and throwing a dagger, switching styles during a bout and a training drill. It uses keyboard and mouse events, emulated touch and a simulated standard controller. Screenshots go to `showcase/simple/`.
+
+```sh
+node scripts/play-simple.mjs
+```
+
+The following Playwright scripts select Classic for the original timed sequences. They use fresh profiles and start an ephemeral local server by default. To test production, append the full HTTPS game URL. The scripts read the screen and saved progress and send ordinary button presses, movement and pointer events. Timing still matters, so inspect the capture if a counter misses.
 
 ```sh
 node scripts/play-campaign.mjs --review --sound

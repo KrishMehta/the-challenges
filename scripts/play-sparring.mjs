@@ -123,6 +123,8 @@ try {
   assert.equal(res.request().redirectedFrom(), null);
   await action('continue').waitFor();
   await click('settings');
+  await click('set-simple');
+  assert.equal((await saved()).settings.simple, false);
   await click('set-motion');
   await click('set-difficulty');
   await click('set-difficulty');

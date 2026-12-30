@@ -1,4 +1,4 @@
-import type { Drill } from '../menus';
+import type { Drill } from './simple';
 import { Duel } from './duel';
 import { neutral } from './fighters';
 import { Opponent, pinSide } from './opponent';

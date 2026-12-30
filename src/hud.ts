@@ -4,6 +4,8 @@ import { utility } from './menus';
 import type { Run } from './stage';
 
 export type Readout = {
+  action?: 'guard' | 'strike';
+  hideBlade?: boolean;
   task?: string;
   line?: string;
   speaker?: string;
@@ -28,6 +30,14 @@ function buttons(run: Run) {
   if (run.kind === 'outside') return stick;
   if (run.kind === 'sneak')
     return stick + pad('clinch', 'Read', 'read') + pad('guard', 'Creep', 'creep') + pad('tap', 'Leave', 'yield');
+  if (run.simple)
+    return (
+      stick +
+      `<div class="moves">
+        ${pad('guard', 'Guard', 'brace')}${pad('strike', 'Strike', 'hit')}
+        ${run.armed ? pad('draw', 'Draw', 'blade') + pad('toss', 'Throw', 'blade') : ''}
+      </div>`
+    );
   return (
     stick +
     `<div class="moves">
@@ -50,6 +60,7 @@ export class HUD {
   show(run: Run) {
     this.root.hidden = false;
     this.root.dataset.kind = run.kind;
+    this.root.classList.toggle('simple', !!run.simple);
     this.old.clear();
     this.elements.clear();
     this.meter = -1;
@@ -57,6 +68,7 @@ export class HUD {
     this.root.innerHTML = `
     <div class="hud-head"><small id="htitle">${run.title}</small><div id="htask"></div><div id="hnote"></div><b id="halert"></b></div>
     <div class="hud-tools">
+      ${run.simple ? pad('tap', 'Yield', 'yield') : ''}
       ${run.kind === 'bout' ? utility('view', 'View', 'eye') : ''}
       ${run.reset ? utility('retry', 'Retry', 'replay') : ''}
       ${utility('pause', 'Pause', 'pause')}
@@ -72,6 +84,8 @@ export class HUD {
     this.old.set('title', run.title);
   }
   update(r: Readout) {
+    const action = r.action ?? '';
+    if (action !== this.root.dataset.cue) this.root.dataset.cue = action;
     for (const key of ['title', 'task', 'note', 'line', 'speaker', 'alert', 'tip', 'you', 'other'] as const) {
       if (key === 'title' && r.title === undefined) continue;
       const value = r[key] ?? '';
@@ -88,16 +102,17 @@ export class HUD {
       bar.hidden = n < 0;
       (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${n})`;
     }
-    const s = String(r.steel) + String(r.drawn);
+    const s = String(r.steel) + String(r.drawn) + String(r.hideBlade);
     if (s !== this.steel) {
       this.steel = s;
       const el = this.elements.get('steel')!;
       for (const key of ['draw', 'toss', 'strike']) {
         const control = this.root.querySelector<HTMLElement>('[data-pad="' + key + '"]');
         if (!control) continue;
-        if (key === 'strike') control.textContent = r.drawn ? 'Cut' : 'Hit';
+        if (key === 'strike')
+          control.textContent = this.root.classList.contains('simple') ? 'Strike' : r.drawn ? 'Cut' : 'Hit';
         else {
-          const available = !!r.steel && (key === 'draw' ? !r.drawn : !!r.drawn);
+          const available = !r.hideBlade && !!r.steel && (key === 'draw' ? !r.drawn : !!r.drawn);
           control.classList.toggle('inactive', !available);
           control.setAttribute('aria-disabled', String(!available));
         }

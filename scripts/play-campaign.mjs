@@ -207,6 +207,9 @@ async function run() {
   await visible('[data-action=continue]');
   console.log('Ready', await page.evaluate(() => performance.getEntriesByName('hall-ready')[0].startTime));
   await snap('home', 690);
+  await press('settings');
+  await press('set-simple');
+  await press('back');
   await press('continue');
   let tick = await play('walk');
   await snap('arrival', 1100);
